@@ -1,9 +1,13 @@
 # WS-SARA Independent Reproducibility Micro-Pilot — Protocol v0.1
 
-**State:** PROPOSED REVIEW PROTOCOL / NOT EXECUTED / NOT INDEPENDENTLY VALIDATED  
-**Scope:** Synthetic, local-only software behavior  
-**Parent controls:** [#155 — frozen evaluator baseline](https://github.com/Bdavis1390/Sara_pro/issues/155) · [#281 — Platform & Assurance](https://github.com/Bdavis1390/Sara_pro/issues/281) · [#283 — Growth & Externalization](https://github.com/Bdavis1390/Sara_pro/issues/283)  
-**General reviewer entry:** [START_HERE_EXTERNAL_REVIEW.md](../../START_HERE_EXTERNAL_REVIEW.md)  
+**State:** PROPOSED REVIEW PROTOCOL / NOT EXECUTED / NOT INDEPENDENTLY VALIDATED
+
+**Scope:** Synthetic, local-only software behavior
+
+**Parent controls:** [#155 — frozen evaluator baseline](https://github.com/Bdavis1390/Sara_pro/issues/155) · [#281 — Platform & Assurance](https://github.com/Bdavis1390/Sara_pro/issues/281) · [#283 — Growth & Externalization](https://github.com/Bdavis1390/Sara_pro/issues/283)
+
+**General reviewer entry:** [START_HERE_EXTERNAL_REVIEW.md](../../START_HERE_EXTERNAL_REVIEW.md)
+
 **Handoff specification:** [Evaluator Handoff Manifest v1](../../deployments/sara_verified_local_v1/docs/EVALUATOR_HANDOFF_MANIFEST_V1.md)
 
 > **Single ask to a methodological reviewer:** Can an external party reproduce or falsify one precisely bounded SARA software claim, using its own challenge inputs and retaining the original evidence outside Worldshepherd custody?
@@ -74,7 +78,8 @@ Each test gets exactly one status: `PASS`, `FAIL`, `INCONCLUSIVE`, `NOT_RUN`, or
 
 **No-pass outcomes:** A `FAIL`, `INCONCLUSIVE`, `NOT_RUN`, or `NOT_IMPLEMENTED` against a mandatory claim keeps that claim **not independently reproduced**. Non-applicable features must be excluded *before* the trial, disclosed as limitations, and never silently counted toward a pass.
 
-The only permissible positive post-evaluation phrase for the tested and observed boundary is:  
+The only permissible positive post-evaluation phrase for the tested and observed boundary is:
+
 `INDEPENDENTLY REPRODUCED — SYNTHETIC SOFTWARE BEHAVIOR ONLY`.
 
 Never infer scientific discovery, clinical safety, production readiness, government/customer acceptance, regulatory certification, physical performance, or an institutional endorsement.
@@ -116,6 +121,8 @@ If interest is expressed, agree in writing on the test scope, time/effort expect
 
 ---
 
-**Document classification:** non-confidential proposal for independent review.  
-**Relationship state:** exploratory outreach only; no collaborator, partnership, endorsement or evaluation commitment claimed.  
+**Document classification:** non-confidential proposal for independent review.
+
+**Relationship state:** exploratory outreach only; no collaborator, partnership, endorsement or evaluation commitment claimed.
+
 **Publication/merge gate:** review for claims, security, IP and exact-frozen-release accuracy before merging to protected `main`.
