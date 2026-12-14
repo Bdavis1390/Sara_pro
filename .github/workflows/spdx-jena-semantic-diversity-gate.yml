@@ -164,10 +164,41 @@ jobs:
         run: |
           set -euo pipefail
           JENA_HOME="/tmp/apache-jena-${JENA_VERSION}"
-          "$JENA_HOME/bin/riot" --merge --syntax=JSONLD11 --output=NTRIPLES \
-            /tmp/spdx-baseline.jsonld > /tmp/spdx-baseline.nt
-          "$JENA_HOME/bin/riot" --merge --syntax=JSONLD11 --output=NTRIPLES \
-            /tmp/spdx-semantic-invalid.jsonld > /tmp/spdx-semantic-invalid.nt
+          # Explicitly project the default and named graphs into the fixture's
+          # single SHACL data graph. RIOT triple output can discard named quads.
+          cat > /tmp/ProjectSpdxGraph.java <<'JAVA'
+          import org.apache.jena.graph.GraphMemFactory;
+          import org.apache.jena.riot.Lang;
+          import org.apache.jena.riot.RDFDataMgr;
+
+          class ProjectSpdxGraph {
+              public static void main(String[] args) {
+                  var dataset = RDFDataMgr.loadDatasetGraph(args[0], Lang.JSONLD);
+                  var graph = GraphMemFactory.createDefaultGraph();
+                  dataset.find().forEachRemaining(quad -> graph.add(quad.asTriple()));
+                  if (graph.isEmpty()) throw new IllegalStateException("Empty data graph");
+                  RDFDataMgr.write(System.out, graph, Lang.NTRIPLES);
+              }
+          }
+          JAVA
+          project_graph() {
+            java --class-path "$JENA_HOME/lib/*" /tmp/ProjectSpdxGraph.java "$1"
+          }
+          cat > /tmp/jena-projection-control.jsonld <<'JSON'
+          {"@graph":[
+            {"@id":"urn:projection:default","urn:projection:p":{"@value":"default"}},
+            {"@id":"urn:projection:graph","@graph":[
+              {"@id":"urn:projection:named","urn:projection:p":{"@value":"named"}}
+            ]}
+          ]}
+          JSON
+          project_graph /tmp/jena-projection-control.jsonld > /tmp/jena-projection-control.nt
+          grep -Fx '<urn:projection:default> <urn:projection:p> "default" .' /tmp/jena-projection-control.nt
+          grep -Fx '<urn:projection:named> <urn:projection:p> "named" .' /tmp/jena-projection-control.nt
+          test "$(wc -l < /tmp/jena-projection-control.nt)" -eq 2
+
+          project_graph /tmp/spdx-baseline.jsonld > /tmp/spdx-baseline.nt
+          project_graph /tmp/spdx-semantic-invalid.jsonld > /tmp/spdx-semantic-invalid.nt
           test -s /tmp/spdx-baseline.nt
           test -s /tmp/spdx-semantic-invalid.nt
 
