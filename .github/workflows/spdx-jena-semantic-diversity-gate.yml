@@ -202,14 +202,17 @@ jobs:
           test -s /tmp/spdx-baseline.nt
           test -s /tmp/spdx-semantic-invalid.nt
 
-          # Regression against the original lossy quad->triple harness.
-          grep 'createdBy' /tmp/spdx-baseline.nt \
-            | grep -q 'urn:worldshepherd:spdx:person:validator'
-          grep 'createdBy' /tmp/spdx-semantic-invalid.nt \
-            | grep -q 'urn:worldshepherd:spdx:package:validator'
-          grep 'software_Package' /tmp/spdx-semantic-invalid.nt \
-            | grep -q 'urn:worldshepherd:spdx:package:validator'
-          grep 'CreationInfo' /tmp/spdx-semantic-invalid.nt >/dev/null
+          # N-Triples contains expanded IRIs, not compact JSON-LD keys.
+          require_triple() {
+            if ! grep -Eq "$2" "$1"; then
+              printf 'Missing %s in %s\n' "$3" "$1" >&2
+              exit 1
+            fi
+          }
+          require_triple /tmp/spdx-baseline.nt '^[^ ]+ <https://spdx[.]org/rdf/3[.]0[.]1/terms/Core/createdBy> <urn:worldshepherd:spdx:person:validator> [.]$' 'baseline Person creator'
+          require_triple /tmp/spdx-semantic-invalid.nt '^[^ ]+ <https://spdx[.]org/rdf/3[.]0[.]1/terms/Core/createdBy> <urn:worldshepherd:spdx:package:validator> [.]$' 'mutated Package creator'
+          require_triple /tmp/spdx-semantic-invalid.nt '^<urn:worldshepherd:spdx:package:validator> <http://www[.]w3[.]org/1999/02/22-rdf-syntax-ns#type> <https://spdx[.]org/rdf/3[.]0[.]1/terms/Software/Package> [.]$' 'expanded SPDX Package type'
+          require_triple /tmp/spdx-semantic-invalid.nt '^[^ ]+ <http://www[.]w3[.]org/1999/02/22-rdf-syntax-ns#type> <https://spdx[.]org/rdf/3[.]0[.]1/terms/Core/CreationInfo> [.]$' 'expanded SPDX CreationInfo type'
 
       - name: Record Jena result against canonical SPDX model
         run: |
