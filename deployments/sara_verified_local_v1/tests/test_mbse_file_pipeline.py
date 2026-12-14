@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -49,7 +50,11 @@ def test_file_backed_conversion_recovers_frozen_graph_without_unsupported_infere
     _assert_perfect_bounded_score(result)
     assert len(result["candidate_graph"]["nodes"]) == 5
     assert len(result["candidate_graph"]["edges"]) == 5
-    assert len(result["output_digest"]) == 64
+    payload = {key: value for key, value in result.items() if key != "output_digest"}
+    encoded = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")
+    assert result["output_digest"] == f"sha256:{hashlib.sha256(encoded).hexdigest()}"
 
 
 def test_held_out_paraphrase_recovers_same_graph_without_unsupported_inference():
