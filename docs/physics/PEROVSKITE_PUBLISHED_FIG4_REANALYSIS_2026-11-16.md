@@ -1,12 +1,14 @@
 # WorldShepherd — Publisher Source Data Figure 4: bounded reanalysis
 
-**Date:** 2026-11-16 | **Umbrella:** #282 Science & Validation  
+**Date:** 2026-11-16 | **Umbrella:** #282 Science & Validation
+
 **Claim state:** SUPPORTED BY LITERATURE + NUMERICALLY REANALYZED THIRD-PARTY DATA. Not WorldShepherd physical experimental evidence.
 
 ## Source and custody
 Qiu, Huang et al., *Perovskite chiral multiple quantum wells with extended spin lifetime via efficient spin cascade*, Nature Photonics, published 2026-10-15. DOI https://doi.org/10.1038/s41566-026-02027-6
 
-Source Data Figure 4 (public publisher file):  
+Source Data Figure 4 (public publisher file):
+
 https://static-content.springer.com/esm/art%3A10.1038%2Fs41566-026-02027-6/MediaObjects/41566_2026_2027_MOESM3_ESM.xlsx
 
 Downloaded and ZIP-integrity-tested on authorized Lenovo, stored without modification as `~/worldshepherd-source-data/perovskite-2026-11-16/publisher_source_data_fig4.xlsx`. **Original SHA-256:** `25530a1482361ebeeadb8567a2bb7715415e4a2df939e97fb5aff3c02a8c22a1`; **59,599 bytes**.
