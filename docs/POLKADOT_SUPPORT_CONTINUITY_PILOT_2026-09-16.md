@@ -1,8 +1,11 @@
 # Worldshepherd × Polkadot Support Continuity Pilot
 
-**Status:** independent, unofficial pilot for public technical and community review  
-**Date:** 2026-09-16  
-**Operational update:** 2026-09-17  
+**Status:** independent, unofficial pilot for public technical and community review
+
+**Date:** 2026-09-16
+
+**Operational update:** 2026-09-17
+
 **Live pilot:** https://worldshepherd-polkadot-support.floot.app
 
 ## Purpose
@@ -180,6 +183,8 @@ No endorsement or funding is assumed by publication of this document.
 
 ## Contact
 
-Brandon Ray Davis  
-Worldshepherd / SARA  
+Brandon Ray Davis
+
+Worldshepherd / SARA
+
 GitHub: https://github.com/Bdavis1390
