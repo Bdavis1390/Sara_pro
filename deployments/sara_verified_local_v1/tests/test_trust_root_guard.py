@@ -275,7 +275,9 @@ def test_trust_root_namespace_is_protected_from_generic_admin_patch(client, toke
     )
 
     assert response.status_code == 403
-    assert PRIME_TRUST_ROOT_STATE_KEY in response.json()["detail"]
+    detail = response.json()["detail"]
+    assert detail == "Protected registry namespaces must use their governed APIs"
+    assert PRIME_TRUST_ROOT_STATE_KEY not in detail
 
 
 def test_health_reports_bounded_trust_root_guard_state(client):
