@@ -1,7 +1,9 @@
 # FEP-6757 / SPDX interoperability note
 
-Status: working standards note  
-Branch: `standards/fep-6757-spdx`  
+Status: working standards note
+
+Branch: `standards/fep-6757-spdx`
+
 Purpose: preserve the current interoperability analysis for contribution to Fediverse licensing discussions.
 
 ## Executive position
