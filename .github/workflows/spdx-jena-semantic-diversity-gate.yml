@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/ws-jena-download
           cd /tmp/ws-jena-download
-          base="https://downloads.apache.org/jena/binaries/apache-jena-${JENA_VERSION}.tar.gz"
+          base="https://archive.apache.org/dist/jena/binaries/apache-jena-${JENA_VERSION}.tar.gz"
           curl --fail --silent --show-error --location "$base" -o "apache-jena-${JENA_VERSION}.tar.gz"
           curl --fail --silent --show-error --location "${base}.sha512" -o "apache-jena-${JENA_VERSION}.tar.gz.sha512"
           sha512sum --check "apache-jena-${JENA_VERSION}.tar.gz.sha512"
