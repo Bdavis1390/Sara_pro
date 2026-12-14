@@ -1,7 +1,9 @@
 # WS-SARA-EVAL-v1 — Expected Results and Adjudication Semantics
 
-**Candidate:** `WS-SARA-EVAL-v1`  
-**Authoritative commit:** `baf10ed485440da0ca7c9d3369bfe9a82e6b80b6`  
+**Candidate:** `WS-SARA-EVAL-v1`
+
+**Authoritative commit:** `baf10ed485440da0ca7c9d3369bfe9a82e6b80b6`
+
 **Convenience ref:** `refs/heads/freeze/WS-SARA-EVAL-v1`
 
 ## Status and evidence boundary
