@@ -23,7 +23,18 @@ jobs:
           python -m compileall -q cisnet
           python -m json.tool integrations/hdtn/ws-cisnet-contact-plan.json >/dev/null
           python -m json.tool integrations/hdtn/ws-bpv7-delay-contact-plan.json >/dev/null
-          python -c 'import json; from cisnet.hdtn import reference_cislunar_contacts,to_hdtn_contact_plan; assert to_hdtn_contact_plan(reference_cislunar_contacts()) == json.load(open("integrations/hdtn/ws-cisnet-contact-plan.json"))'
+          python - <<'PYTHON'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from cisnet.hdtn import reference_cislunar_contacts, write_hdtn_contact_plan
+
+          expected = Path("integrations/hdtn/ws-cisnet-contact-plan.json")
+          with TemporaryDirectory() as tmp:
+              actual = Path(tmp) / expected.name
+              write_hdtn_contact_plan(actual, reference_cislunar_contacts())
+              if actual.read_bytes() != expected.read_bytes():
+                  raise SystemExit("HDTN contact plan differs from the committed bytes")
+          PYTHON
       - name: Install HDTN build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake build-essential libzmq3-dev libboost-all-dev openssl libssl-dev
       - name: Fetch pinned NASA HDTN
