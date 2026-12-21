@@ -31,5 +31,19 @@ class WarpDynamicsTests(unittest.TestCase):
         self.assertGreater(r.min_pressure, 0.0)
         self.assertLess(r.max_sound_speed, 1.0)
 
+    def test_gates_and_promotion(self):
+        from unittest.mock import patch
+        gates = wd.load_gates(MODULE.parents[1] / "config/warp_dynamics_gates_v1.json")
+        result = wd.Result(2, .2, 8, 400, 1, 1, .5, 1, 1, 1)
+        self.assertEqual(wd.resolution_gate(result, result, gates)["claims_state"], "SIMULATED_ONLY")
+        with patch.object(wd, "run_srhd", return_value=result):
+            for ok in (False, True):
+                with patch.object(wd, "perturbation_ensemble_gate", return_value={"pass": ok}):
+                    report = wd.default_campaign(gates)
+                    self.assertEqual(report["pass_count"], int(ok))
+                    self.assertEqual(sum(c["gate"]["pass"] for c in report["candidates"]), int(ok))
+        gates.compact_wall_width_over_R_max = .01
+        self.assertFalse(wd.resolution_gate(result, result, gates)["pass"])
+
 if __name__ == "__main__":
     unittest.main()

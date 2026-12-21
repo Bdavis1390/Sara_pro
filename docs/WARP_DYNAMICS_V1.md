@@ -8,7 +8,7 @@ This branch implements an adversarial reduced-model screening pipeline for warp/
 
 - Pressureless characteristic caustic benchmark.
 - Passive wall-width bound.
-- Global-damping operational rejection criterion.
+- The campaign evaluates perturbations for one selected candidate. Other resolution passes remain provisional. Global damping is outside this model.
 - 1-D special-relativistic hydrodynamics (SRHD) with gamma-law EOS.
 - HLL finite-volume fluxes.
 - Explicit rejection of `gamma > 2` in the gamma-law model because the asymptotic sound-speed limit becomes acausal.

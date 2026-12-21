@@ -17,11 +17,10 @@ Implemented screens
 -------------------
 1. Pressureless Alcubierre-like characteristic caustic benchmark.
 2. Passive wall-width / caustic-time bound.
-3. Global damping operational no-go.
-4. 1-D special-relativistic hydrodynamics (SRHD), gamma-law EOS, HLL flux.
-5. Resolution-based shock suspicion flag.
-6. Perturbation ensemble support.
-7. Machine-readable claims state / promotion decision.
+3. 1-D special-relativistic hydrodynamics (SRHD), gamma-law EOS, HLL flux.
+4. Resolution-based shock suspicion flag.
+5. Perturbation ensemble support.
+6. Machine-readable claims state / promotion decision.
 
 Units: c = R = rho0 = 1 unless otherwise stated.
 """
@@ -259,6 +258,7 @@ def run_srhd(
 def resolution_gate(low: Result, high: Result, gates: Gates) -> Dict[str, object]:
     grad_ratio = high.max_abs_dv_dx / max(low.max_abs_dv_dx, 1e-12)
     checks = {
+        "compactness": wall_width_10_90(high.sigma_R) <= gates.compact_wall_width_over_R_max,
         "density": high.max_density_ratio <= gates.density_ratio_max,
         "amplitude": high.peak_retention >= gates.peak_retention_min,
         "causality": high.max_sound_speed < gates.sound_speed_max,
@@ -269,7 +269,7 @@ def resolution_gate(low: Result, high: Result, gates: Gates) -> Dict[str, object
         "gradient_ratio_2N_over_N": grad_ratio,
         "pass": all(checks.values()),
         "claims_state": (
-            "REDUCED_DYNAMICAL_SURVIVOR" if all(checks.values())
+            "SIMULATED_ONLY" if all(checks.values())
             else "REQUIRES_SOURCE_MODEL_IMPROVEMENT"
         ),
     }
@@ -321,7 +321,7 @@ def default_campaign(gates: Gates) -> Dict[str, object]:
 
     passed = [x for x in candidates if x["gate"]["pass"]]
     closest = min(
-        candidates,
+        passed or candidates,
         key=lambda x: (
             max(0.0, x["high"]["max_density_ratio"]/gates.density_ratio_max - 1.0)
             + max(0.0, gates.peak_retention_min - x["high"]["peak_retention"])
@@ -336,19 +336,43 @@ def default_campaign(gates: Gates) -> Dict[str, object]:
         seeds=20,
         perturbation=0.05,
     )
-    final_pass = bool(passed) and perturbation_gate["pass"]
+    final_pass = closest["gate"]["pass"] and perturbation_gate["pass"]
+    for candidate in candidates:
+        gate = candidate["gate"]
+        gate["resolution_pass"] = gate["pass"]
+        gate["pass"] = candidate is closest and final_pass
+        if gate["pass"]:
+            gate["claims_state"] = "REDUCED_DYNAMICAL_SURVIVOR"
+        elif candidate is closest:
+            gate["claims_state"] = "REQUIRES_SOURCE_MODEL_IMPROVEMENT"
     return {
         "schema": "WS-WARP-DYNAMICS-v1",
         "model": "1D_SRHD_gamma_law_HLL",
         "claims_limit": "Reduced screening only; no full-GR or propulsion claim.",
         "gates": asdict(gates),
         "candidate_count": len(candidates),
-        "pass_count": len(passed),
+        "resolution_pass_count": len(passed),
+        "pass_count": int(final_pass),
         "closest_candidate": closest,
         "closest_candidate_perturbation_gate": perturbation_gate,
         "status": "PASS" if final_pass else "NO_FULL_PASS",
         "candidates": candidates,
     }
+
+
+def load_gates(path: Path) -> Gates:
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    if policy["schema"] != "WS-WARP-DYNAMICS-GATES-v1":
+        raise ValueError("unknown gate policy")
+    values = policy["reduced_srhd_gates"]
+    if set(values) != set(asdict(Gates())):
+        raise ValueError("gate policy is incomplete or has unknown keys")
+    if any(type(v) not in (float, int) or not math.isfinite(v) or v <= 0 for v in values.values()):
+        raise ValueError("thresholds must be positive and finite")
+    gates = Gates(**values)
+    if max(gates.sound_speed_max, gates.perturbation_pass_fraction_min) > 1:
+        raise ValueError("invalid speed or fraction")
+    return gates
 
 
 def main() -> int:
@@ -357,7 +381,7 @@ def main() -> int:
     ap.add_argument("--csv", default="warp_campaign.csv")
     args = ap.parse_args()
 
-    gates = Gates()
+    gates = load_gates(Path(__file__).resolve().parents[1] / "config/warp_dynamics_gates_v1.json")
     report = default_campaign(gates)
     Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
 
