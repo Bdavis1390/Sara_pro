@@ -189,4 +189,8 @@ Maintain separately:
 
 ## V10 pass boundary
 
-This data-room structure supports V10-5 only when the referenced authoritative records are actually present and navigable. The index itself does not close missing corporate, IP, external-validation, paid-customer, or physical-evidence gates.
+This data-room structure supports V10-5 only when the referenced authoritative records are actually present and navigable. The following gates remain open because this index contains no qualifying evidence for them.
+
+- External validation — OPEN
+- Paid customer and commercial evidence — OPEN
+- Physical evidence — OPEN

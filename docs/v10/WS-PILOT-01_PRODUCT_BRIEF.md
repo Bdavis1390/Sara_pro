@@ -1,10 +1,10 @@
 # WS-PILOT-01 — Governed Evidence & Mission-Assurance Pilot
 
-**Status:** INTERNAL COMMERCIAL PACKAGE — REVIEW BEFORE EXTERNAL USE
+**Status:** DRAFT / INTERNAL COMMERCIAL PREPARATION / NO EXTERNAL COMMERCIAL ACTION
 
 ## Buyer problem
 
-High-consequence engineering and autonomy teams often need to prove, after the fact and under scrutiny:
+Our planning hypothesis is that engineering and autonomy teams may need to demonstrate the following under scrutiny. We have no customer evidence yet to validate this need.
 
 - who authorized a decision or change;
 - which exact inputs and configuration produced it;
@@ -85,13 +85,13 @@ Pilot passes only if the agreed workflow demonstrates all applicable criteria:
 
 ## Planning commercial bands
 
-These are internal planning bands, not claimed market transactions:
+These figures are hypothetical internal scenarios. No customer quote, transaction, validated willingness to pay or evidence of production readiness supports these ranges.
 
 - Evaluation pilot: **$25K–$50K**
 - Operational pilot: **$75K–$150K**
 - Enterprise/mission pilot: **$150K–$350K+**
 
-Final price depends on integration effort, data boundary, deployment environment, customer support burden, evidence-retention requirements, and contractual obligations.
+Cost estimates would depend on integration effort, data boundary, deployment environment, customer support burden, evidence-retention requirements, and contractual obligations.
 
 ## Suggested milestone structure
 
