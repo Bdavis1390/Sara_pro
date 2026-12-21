@@ -136,11 +136,9 @@ class MultiModeModel:
         return tuple(bose_occupation(m.frequency_hz, self.temperature_k) for m in self.modes)
 
     def thermal_excluded_weight(self) -> float:
-        """Independent-boson thermal weight outside the global <=1 excitation sector."""
-        nbars = self.thermal_occupations()
-        p0 = float(np.prod([1.0/(1.0+n) for n in nbars]))
-        p1 = p0 * sum(n/(1.0+n) for n in nbars)
-        return float(max(0.0, min(1.0, 1.0-p0-p1)))
+        """Worst case over sender inputs: an excited sender leaves no phonon slot."""
+        # Compute 1 - product(1 / (1 + n)) without cancellation at low T.
+        return float(-np.expm1(-sum(np.log1p(n) for n in self.thermal_occupations())))
 
 
 def hamiltonian(model: MultiModeModel) -> np.ndarray:

@@ -34,6 +34,15 @@ class ThermalTests(unittest.TestCase):
         self.assertGreaterEqual(n, 0.0)
         self.assertLess(n, 1e-300)
 
+    def test_excited_sender_excludes_even_one_thermal_phonon(self):
+        mode = Mode(10e9, 0, 0, 0, 1e5)
+        temperature = 6.62607015e-34 * 10e9 / (1.380649e-23 * math.log(26))
+        with self.assertRaisesRegex(ValueError, "multi-excitation excluded weight"):
+            MultiModeModel((mode,), temperature_k=temperature)
+        m = MultiModeModel((mode,), temperature_k=temperature, allow_high_thermal=True)
+        self.assertAlmostEqual(m.thermal_excluded_weight(), 1 / 26)
+        self.assertEqual(one_mode().thermal_excluded_weight(), 0.0)
+
     def test_aggregate_thermal_excluded_weight_rejected(self):
         modes = tuple(Mode(10e9, 0, 0, 0, 1e5) for _ in range(10))
         temperature = 6.62607015e-34*10e9/(1.380649e-23*np.log(21.0))
