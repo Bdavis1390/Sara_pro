@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
+import re
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -125,6 +126,9 @@ class IdentitySecurityG1Report(BaseModel):
     capability_status: CapabilityStatus = CapabilityStatus.IMPLEMENTED_IN_SOFTWARE
     validation_scope: str = "DETERMINISTIC_SOFTWARE_POLICY_TEST"
     policy: IdentitySecurityPolicy
+    policy_digest: str
+    operations: tuple[IdentityOperation, ...]
+    operation_digests: tuple[str, ...]
     decisions: tuple[IdentityDecision, ...]
     assertion: DerivedAssertion
     purge_record_ids: tuple[str, ...]
@@ -170,7 +174,8 @@ class IdentitySecurityG1Report(BaseModel):
 def _tenant_key_matches(operation: IdentityOperation) -> bool:
     if operation.tenant_key_ref is None:
         return False
-    return operation.tenant_key_ref.startswith(f"tenant/{operation.resource_tenant_id}/key/")
+    match = re.fullmatch(r"tenant/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})/key/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", operation.tenant_key_ref)
+    return match is not None and match.group(1) == operation.resource_tenant_id
 
 
 def _privileged_auth_satisfied(operation: IdentityOperation, policy: IdentitySecurityPolicy) -> bool:
@@ -374,6 +379,8 @@ def _evaluate_chain(
     operations: tuple[IdentityOperation, ...],
     policy: IdentitySecurityPolicy,
 ) -> tuple[IdentityDecision, ...]:
+    if len({op.operation_id for op in operations}) != len(operations):
+        raise ValueError("duplicate operation ID")
     decisions: list[IdentityDecision] = []
     previous: str | None = None
     for operation in operations:
@@ -527,6 +534,9 @@ def run_identity_security_g1_benchmark() -> IdentitySecurityG1Report:
     )
     report = IdentitySecurityG1Report(
         policy=policy,
+        policy_digest=canonical_digest(policy.model_dump(mode="json")),
+        operations=operations,
+        operation_digests=tuple(canonical_digest(op.model_dump(mode="json")) for op in operations),
         decisions=decisions,
         assertion=assertion,
         purge_record_ids=purge_ids,
@@ -538,15 +548,8 @@ def run_identity_security_g1_benchmark() -> IdentitySecurityG1Report:
 
 
 def verify_identity_security_g1_report(report: IdentitySecurityG1Report) -> bool:
-    expected_report_digest = canonical_digest(
-        report.model_dump(mode="json", exclude={"report_digest"})
-    )
-    expected_assertion_digest = canonical_digest(
-        report.assertion.model_dump(mode="json", exclude={"assertion_digest"})
-    )
-    return (
-        report.report_digest == expected_report_digest
-        and report.assertion.assertion_digest == expected_assertion_digest
-        and report.audit_chain_terminal_digest == report.decisions[-1].event_digest
-        and verify_audit_chain(report.decisions)
-    )
+    # This benchmark has fixed synthetic inputs. Reconstruct every decision,
+    # assertion and acceptance flag from the reference inputs and policy.
+    if not report.decisions or not verify_audit_chain(report.decisions):
+        return False
+    return report == run_identity_security_g1_benchmark()

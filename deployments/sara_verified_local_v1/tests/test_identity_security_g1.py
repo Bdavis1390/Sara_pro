@@ -103,3 +103,23 @@ def test_digest_and_audit_chain_detect_tampering():
         update={"purge_record_ids": ("raw-alpha-expired", "invented-record")}
     )
     assert not verify_identity_security_g1_report(tampered_report)
+
+
+def test_bind_operations_and_reject_resealed_inconsistent_report():
+    from worldshepherd_sara.identity_security_g1 import _evaluate_chain
+    from worldshepherd_sara.qualification import canonical_digest
+
+    report = run_identity_security_g1_benchmark()
+    op = report.operations[0]
+    with pytest.raises(ValueError, match="duplicate operation ID"):
+        _evaluate_chain((op, op), report.policy)
+    for key in ("tenant/alpha/key/", "tenant/alpha/key/k/extra", "tenant/bravo/key/k",
+                "tenant/alpha/key/..", "tenant/alpha/key/" + "x" * 129):
+        changed = op.model_copy(update={"tenant_key_ref": key})
+        assert not _evaluate_chain((changed,), report.policy)[0].allowed
+    for fields in ({"operations": report.operations[::-1]}, {"policy_digest": "0" * 64},
+                   {"operation_digests": ()}, {"decisions": ()},
+                   {"assertion": report.assertion.model_copy(update={"assertion_id": "other"})}):
+        altered = report.model_copy(update=fields)
+        digest = canonical_digest(altered.model_dump(mode="json", exclude={"report_digest"}))
+        assert not verify_identity_security_g1_report(altered.model_copy(update={"report_digest": digest}))
