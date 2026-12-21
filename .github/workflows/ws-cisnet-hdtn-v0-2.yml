@@ -14,16 +14,27 @@ permissions:
 
 jobs:
   hdtn-upstream-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Validate Worldshepherd HDTN artifacts
         run: |
           python -m compileall -q cisnet
           python -m json.tool integrations/hdtn/ws-cisnet-contact-plan.json >/dev/null
           python -m json.tool integrations/hdtn/ws-bpv7-delay-contact-plan.json >/dev/null
-          python -c 'import json; from cisnet.hdtn import reference_cislunar_contacts,to_hdtn_contact_plan; assert to_hdtn_contact_plan(reference_cislunar_contacts()) == json.load(open("integrations/hdtn/ws-cisnet-contact-plan.json"))'
+          python - <<'PYTHON'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from cisnet.hdtn import reference_cislunar_contacts, write_hdtn_contact_plan
+
+          expected = Path("integrations/hdtn/ws-cisnet-contact-plan.json")
+          with TemporaryDirectory() as tmp:
+              actual = Path(tmp) / expected.name
+              write_hdtn_contact_plan(actual, reference_cislunar_contacts())
+              if actual.read_bytes() != expected.read_bytes():
+                  raise SystemExit("HDTN contact plan differs from the committed bytes")
+          PYTHON
       - name: Install HDTN build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake build-essential libzmq3-dev libboost-all-dev openssl libssl-dev
       - name: Fetch pinned NASA HDTN
@@ -44,8 +55,13 @@ jobs:
           HDTN_BUILD_ROOT: ${{ runner.temp }}/HDTN/build
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/HDTN/build"
-          ./tests/unit_tests/unit-tests
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cd "$RUNNER_TEMP/HDTN"
+          set +e
+          ./build/tests/unit_tests/unit-tests 2>&1 | tee "$GITHUB_WORKSPACE/artifacts/hdtn-unit-tests.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          exit "$rc"
       - name: Run HDTN integrated tests
         shell: bash
         env:
@@ -53,8 +69,13 @@ jobs:
           HDTN_BUILD_ROOT: ${{ runner.temp }}/HDTN/build
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/HDTN/build"
-          ./tests/integrated_tests/integrated-tests
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cd "$RUNNER_TEMP/HDTN"
+          set +e
+          ./build/tests/integrated_tests/integrated-tests 2>&1 | tee "$GITHUB_WORKSPACE/artifacts/hdtn-integrated-tests.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          exit "$rc"
       - name: Verify BPv7 and contact-plan interfaces are present
         shell: bash
         run: |
@@ -157,7 +178,7 @@ jobs:
           cp "$LAB/logs/"*.log artifacts/
       - name: Upload CISNET BPv7 evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ws-cisnet-bpv7-v0-2-evidence
           path: artifacts/
