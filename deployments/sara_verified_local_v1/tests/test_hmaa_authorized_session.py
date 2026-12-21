@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from unittest.mock import patch
+
 import pytest
 
 from worldshepherd_sara.hmaa_authorized_session import (
@@ -77,11 +79,9 @@ def _request(*, authorized: bool = True, attempts: int = 3):
 
 def test_three_distinct_authorized_captures_produce_session_bound_partner_request():
     transport = DistinctHeartbeatTransport()
-    run = run_authorized_read_session(
-        _request(),
-        env=_oauth_env(),
-        transport_factory=lambda report, env: transport,
-    )
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=transport):
+        run = run_authorized_read_session(_request(), env=_oauth_env())
 
     assert run.preflight.network_call_performed is False
     assert run.preflight.authorization_confirmed is True
@@ -112,11 +112,9 @@ def test_three_distinct_authorized_captures_produce_session_bound_partner_reques
 
 
 def test_duplicate_captures_remain_candidate_only():
-    run = run_authorized_read_session(
-        _request(),
-        env=_oauth_env(),
-        transport_factory=lambda report, env: DuplicateHeartbeatTransport(),
-    )
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=DuplicateHeartbeatTransport()):
+        run = run_authorized_read_session(_request(), env=_oauth_env())
 
     assert run.attestation.state is HMAAAttestationState.CANDIDATE_EVIDENCE
     assert run.attestation.capture_count == 3
@@ -162,11 +160,9 @@ def test_invalid_endpoint_blocks_before_transport_creation():
 
 
 def test_receipt_hash_detects_tampering():
-    run = run_authorized_read_session(
-        _request(attempts=1),
-        env=_oauth_env(),
-        transport_factory=lambda report, env: DistinctHeartbeatTransport(),
-    )
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=DistinctHeartbeatTransport()):
+        run = run_authorized_read_session(_request(attempts=1), env=_oauth_env())
     tampered = run.receipt.model_copy(update={"mission_id": "TAMPERED"})
 
     assert verify_authorized_read_session_receipt(run.receipt) is True
@@ -174,11 +170,9 @@ def test_receipt_hash_detects_tampering():
 
 
 def test_export_writes_hash_bound_local_evidence_and_session_bound_partner_package(tmp_path):
-    run = run_authorized_read_session(
-        _request(),
-        env=_oauth_env(),
-        transport_factory=lambda report, env: DistinctHeartbeatTransport(),
-    )
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=DistinctHeartbeatTransport()):
+        run = run_authorized_read_session(_request(), env=_oauth_env())
     out = tmp_path / "authorized-session"
     manifest = export_authorized_read_session(run, out)
 
@@ -206,3 +200,23 @@ def test_export_writes_hash_bound_local_evidence_and_session_bound_partner_packa
     capture_path = out / "local-capture-01.json"
     capture_path.write_text(capture_path.read_text() + " ")
     assert verify_session_artifact_manifest(manifest, out) is False
+
+
+def test_injected_transport_is_rejected_before_factory_call():
+    def factory(*args):
+        pytest.fail("custom factory invoked")
+
+    with pytest.raises(ValueError, match="custom transport"):
+        run_authorized_read_session(_request(), env=_oauth_env(), transport_factory=factory)
+
+
+def test_export_rechecks_evidence_before_creating_files(tmp_path):
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=DistinctHeartbeatTransport()):
+        run = run_authorized_read_session(_request(), env=_oauth_env())
+    for update in ({"captures": run.captures[::-1]}, {"captures": run.captures[:1]}, {"partner_validation_request": None},
+                   {"partner_validation_envelope": None},
+                   {"attestation": run.attestation.model_copy(update={"distinct_capture_count": 0})}):
+        with pytest.raises(ValueError):
+            export_authorized_read_session(run.model_copy(update=update), tmp_path / "rejected")
+        assert not (tmp_path / "rejected").exists()

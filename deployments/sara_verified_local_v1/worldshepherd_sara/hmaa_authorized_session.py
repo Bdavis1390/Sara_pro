@@ -62,6 +62,7 @@ class HMAAAuthorizedReadSessionReceipt(BaseModel):
     capture_attempt_count: int = Field(ge=1)
     distinct_capture_count: int = Field(ge=1)
     capture_sha256: list[str]
+    ordered_capture_artifacts_sha256: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     attestation_state: HMAAAttestationState
     attestation_aggregate_sha256: str | None = None
     partner_request_package_sha256: str | None = None
@@ -203,6 +204,7 @@ def _build_receipt(
         "capture_attempt_count": len(captures),
         "distinct_capture_count": attestation.distinct_capture_count,
         "capture_sha256": capture_hashes,
+        "ordered_capture_artifacts_sha256": _sha256_json([c.model_dump(mode="json") for c in captures]),
         "attestation_state": attestation.state.value,
         "attestation_aggregate_sha256": attestation.aggregate_sha256,
         "partner_request_package_sha256": (
@@ -262,12 +264,13 @@ def run_authorized_read_session(
     )
     if preflight.state is not HMAAPreflightState.AUTHORIZED_READ_READY:
         reasons = "; ".join(preflight.blocking_reasons) or "preflight blocked"
-        raise ValueError(f"authorized read session blocked: {reasons}")
+        raise ValueError(f"authorized read session blocked: preflight: {reasons}")
     if not verify_preflight_report(preflight):
         raise ValueError("authorized read session preflight digest verification failed")
 
-    factory = transport_factory or build_readonly_transport_from_preflight
-    transport = factory(preflight, env)
+    if transport_factory is not None:
+        raise ValueError("custom transport factories cannot produce attestable receipts")
+    transport = build_readonly_transport_from_preflight(preflight, env)
     if not isinstance(transport, LatticeReadTransport):
         raise TypeError("transport factory did not return a LatticeReadTransport")
 
@@ -321,6 +324,20 @@ def export_authorized_read_session(
         raise ValueError("cannot export session with invalid preflight digest")
     if not verify_authorized_read_session_receipt(run.receipt):
         raise ValueError("cannot export session with invalid receipt digest")
+    attestation = attest_candidate_captures(run.captures)
+    if attestation != run.attestation:
+        raise ValueError("capture attestation mismatch")
+    request = (
+        build_partner_validation_request(attestation)
+        if attestation.state is HMAAAttestationState.EXTERNAL_ATTESTATION_REQUIRED else None
+    )
+    receipt = _build_receipt(preflight=run.preflight, captures=run.captures,
+                             attestation=attestation, partner_request=request)
+    if receipt != run.receipt or request != run.partner_validation_request:
+        raise ValueError("session evidence does not match the receipt")
+    envelope = build_session_partner_validation_request(receipt, request) if request else None
+    if envelope != run.partner_validation_envelope:
+        raise ValueError("partner envelope mismatch")
     if run.partner_validation_envelope is not None:
         canonical_session_partner_request_bytes(run.partner_validation_envelope)
 

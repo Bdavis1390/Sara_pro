@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from unittest.mock import patch
+
 import pytest
 
 from worldshepherd_sara.hmaa_authorized_session import (
@@ -75,11 +77,9 @@ def _session_request():
 
 def _envelope():
     transport = _DistinctTransport()
-    run = run_authorized_read_session(
-        _session_request(),
-        env=_env(),
-        transport_factory=lambda report, env: transport,
-    )
+    with patch("worldshepherd_sara.hmaa_authorized_session.build_readonly_transport_from_preflight",
+               return_value=transport):
+        run = run_authorized_read_session(_session_request(), env=_env())
     assert run.partner_validation_envelope is not None
     return run.partner_validation_envelope, run
 
