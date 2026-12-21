@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from enum import Enum
 from typing import Any
 
@@ -220,6 +221,10 @@ class DecisionPackage(FrozenModel):
     human_signoff: bool = False
     claims_boundary: str = CLAIMS_BOUNDARY
 
+    def model_copy(self, *, update=None, deep=False):
+        copied = super().model_copy(update=update, deep=deep)
+        return type(self).model_validate(copied.model_dump(mode="python"))
+
     @model_validator(mode="after")
     def verify_declared_hash(self) -> "DecisionPackage":
         payload = self.model_dump(mode="json", exclude={"package_hash"})
@@ -400,7 +405,15 @@ def evaluate_decision(
     if not feasible_ids:
         blockers.append("NO_FEASIBLE_OPTION")
 
-    total_weight = sum(objective.weight for objective in spec.objectives)
+    scale = max(o.weight for o in spec.objectives)
+    scaled_sum = math.fsum(o.weight / scale for o in spec.objectives)
+
+    def weight_fraction(weight: float) -> float:
+        fraction = (weight / scale) / scaled_sum
+        if fraction == 0:
+            raise ValueError("objective weight fraction underflows floating point")
+        return fraction
+
     if feasible_ids:
         for objective in spec.objectives:
             values = [evidence[(option_id, objective.metric_id)].value for option_id in feasible_ids]
@@ -413,7 +426,7 @@ def evaluate_decision(
                     high=high,
                     direction=objective.direction,
                 )
-                contribution = normalized * (objective.weight / total_weight)
+                contribution = normalized * weight_fraction(objective.weight)
                 evaluation_parts[option_id]["objective_contributions"].append(
                     ObjectiveContribution(
                         objective_id=objective.objective_id,
@@ -487,7 +500,7 @@ def evaluate_decision(
             for item in evaluation_by_id[recommended].objective_contributions
         }
         for objective in spec.objectives:
-            normalized_shift = margin / (objective.weight / total_weight)
+            normalized_shift = margin / weight_fraction(objective.weight)
             flip_conditions.append(
                 FlipCondition(
                     objective_id=objective.objective_id,

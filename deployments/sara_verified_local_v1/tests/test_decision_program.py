@@ -220,13 +220,13 @@ def test_history_rechecks_hash_after_unvalidated_model_copy():
     history = refresh_decision_program(spec, epochs)
     original = history.packages[0]
 
-    # Pydantic explicitly does not validate model_copy(update=...). The copied
-    # package therefore keeps the stale original hash unless a custody guard
-    # recomputes or revalidates it at the history boundary.
-    tampered = original.model_copy(update={"recommended_option_id": "OPTION-C"})
-    assert tampered.package_hash == original.package_hash
-    assert tampered.recommended_option_id == "OPTION-C"
-
+    with pytest.raises(ValueError, match="package_hash does not match"):
+        original.model_copy(update={"recommended_option_id": "OPTION-C"})
+    assert original.model_copy(deep=True) == original
+    # Exercise the history boundary independently of the validated copy method.
+    tampered = DecisionPackage.model_construct(
+        **{**dict(original), "recommended_option_id": "OPTION-C"}
+    )
     # Either nested DecisionPackage revalidation or DecisionHistory's independent
     # recomputation may reject first. The invariant is that stale content/hash
     # custody cannot be accepted.
@@ -235,3 +235,15 @@ def test_history_rechecks_hash_after_unvalidated_model_copy():
             program_id=history.program_id,
             packages=(tampered, history.packages[1]),
         )
+
+
+def test_large_finite_weights_preserve_equal_weight_scores():
+    spec, epochs, _ = _spec_and_epochs()
+
+    def evaluate(weight):
+        objectives = tuple(obj.model_copy(update={"weight": weight}) for obj in spec.objectives)
+        return evaluate_decision(spec.model_copy(update={"objectives": objectives}), epochs[0])
+
+    regular, huge = evaluate(1.0), evaluate(1e308)
+    assert regular.option_evaluations == huge.option_evaluations
+    assert regular.flip_conditions == huge.flip_conditions
