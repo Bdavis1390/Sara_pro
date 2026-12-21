@@ -340,6 +340,23 @@ def _ideal_case(n: int = 32, dt: float = 0.000125, final_time: float = 0.01):
     )
 
 
+def _refinement_passes(series: tuple[G10IdealInvariantCase, ...], limit: float) -> bool:
+    if len(series) != 3:
+        return False
+    for case in series:
+        if not all(0 <= drift <= limit for drift in (
+            case.total_energy_relative_drift,
+            case.cross_helicity_normalized_drift,
+            case.magnetic_potential_variance_relative_drift,
+        )):
+            return False
+    return all(
+        fine.total_energy_relative_drift < coarse.total_energy_relative_drift
+        and fine.magnetic_potential_variance_relative_drift < coarse.magnetic_potential_variance_relative_drift
+        for coarse, fine in zip(series, series[1:])
+    )
+
+
 def run_nsb_g10_benchmark(*, exact_l2_limit: float = 2e-5, cancellation_limit: float = 1e-10, divergence_limit: float = 1e-10, energy_budget_limit: float = 2e-8, nonlinear_rhs_floor: float = 1e-2, nonlinear_energy_drop_floor: float = 1e-5, ideal_invariant_drift_limit: float = 2e-5) -> NSBG10Report:
     exact, nonlinear = _exact_case(), _nonlinear_case()
     ideal_temporal_refinement = (
@@ -353,7 +370,7 @@ def run_nsb_g10_benchmark(*, exact_l2_limit: float = 2e-5, cancellation_limit: f
     geometry_pass = max(exact.velocity_divergence_rms, exact.magnetic_divergence_rms, nonlinear.velocity_divergence_rms_final, nonlinear.magnetic_divergence_rms_final) <= divergence_limit
     energy_budget_pass = nonlinear.instantaneous_energy_budget_residual <= energy_budget_limit
     nonlinear_pass = nonlinear.nonlinear_rhs_rms_initial >= nonlinear_rhs_floor and nonlinear.total_energy_final <= nonlinear.total_energy_initial - nonlinear_energy_drop_floor and nonlinear.viscous_dissipation_initial > 0.0 and nonlinear.resistive_dissipation_initial > 0.0 and nonlinear.mean_vorticity_drift <= 1e-12 and nonlinear.mean_magnetic_potential_drift <= 1e-12
-    ideal_pass = max(ideal.total_energy_relative_drift, ideal.cross_helicity_normalized_drift, ideal.magnetic_potential_variance_relative_drift) <= ideal_invariant_drift_limit
+    ideal_pass = _refinement_passes(ideal_temporal_refinement, ideal_invariant_drift_limit)
     acceptance_pass = all((exact_pass, cancellation_pass, geometry_pass, energy_budget_pass, nonlinear_pass, ideal_pass))
     report = NSBG10Report(
         exact_case=exact,

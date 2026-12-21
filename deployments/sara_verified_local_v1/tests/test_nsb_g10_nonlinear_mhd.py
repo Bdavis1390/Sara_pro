@@ -136,3 +136,23 @@ def test_claims_fail_closed(report: NSBG10Report) -> None:
     payload["plasma_solved"] = True
     with pytest.raises(ValueError):
         NSBG10Report.model_validate(payload)
+
+
+@pytest.mark.parametrize("index,field,value", [
+    (0, "cross_helicity_normalized_drift", 3e-5),
+    (2, "cross_helicity_normalized_drift", 3e-5),
+    (1, "total_energy_relative_drift", 0.0),
+    (1, "magnetic_potential_variance_relative_drift", 0.0),
+])
+def test_bad_refinement_blocks_report(report, monkeypatch, index, field, value):
+    from worldshepherd_sara import nsb_g10_nonlinear_mhd as solver
+
+    cases = list(report.ideal_temporal_refinement)
+    cases[index] = cases[index].model_copy(update={field: value})
+    sequence = iter(cases)
+    monkeypatch.setattr(solver, "_ideal_case", lambda *a, **kw: next(sequence))
+    monkeypatch.setattr(solver, "_exact_case", lambda: report.exact_case)
+    monkeypatch.setattr(solver, "_nonlinear_case", lambda: report.nonlinear_case)
+    result = solver.run_nsb_g10_benchmark()
+    assert not result.acceptance.ideal_invariants_pass
+    assert not result.acceptance.acceptance_pass
