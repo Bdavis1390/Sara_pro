@@ -402,7 +402,39 @@ def _source_type(path: Path) -> str:
     return "local_file"
 
 
-def _upsert_doc(con: sqlite3.Connection, path: Path, force: bool = False) -> Tuple[bool, Optional[int]]:
+def _rebuild_fts(con: sqlite3.Connection) -> None:
+    """Rebuild the contentless FTS index from authoritative evidence rows."""
+    try:
+        con.execute("INSERT INTO evidence_fts(evidence_fts) VALUES('delete-all')")
+        con.execute(
+            """INSERT INTO evidence_fts(rowid,content,title,project_slug,dossier_category,summary)
+               SELECT e.id,e.content,s.title,e.project_slug,e.dossier_category,
+                      COALESCE(e.summary,'')
+               FROM evidence e JOIN sources s ON s.id=e.source_id"""
+        )
+    except sqlite3.OperationalError as exc:
+        # FTS5 is optional, but a present/broken FTS table must never fail silently.
+        if str(exc).lower() != "no such table: evidence_fts":
+            raise
+
+
+def _upsert_doc(con: sqlite3.Connection, path: Path, force: bool = False, *,
+                pending_rebuild: Optional[set] = None) -> Tuple[bool, Optional[int]]:
+    # Keep the caller in control of the commit even for standalone updates.
+    if not con.in_transaction:
+        con.execute("BEGIN")
+    con.execute("SAVEPOINT ingest_doc")
+    try:
+        result = _write_doc(con, path, force, pending_rebuild=pending_rebuild)
+    except Exception:
+        con.execute("ROLLBACK TO ingest_doc")
+        raise
+    finally:
+        con.execute("RELEASE ingest_doc")
+    return result
+
+
+def _write_doc(con: sqlite3.Connection, path: Path, force: bool, *, pending_rebuild: Optional[set]) -> Tuple[bool, Optional[int]]:
     stat = path.stat()
     file_hash = _hash_file(path)
     uri = "file://" + str(path.resolve())
@@ -441,23 +473,25 @@ def _upsert_doc(con: sqlite3.Connection, path: Path, force: bool = False) -> Tup
             "UPDATE evidence SET content=?,mime_type=?,dossier_category=?,project_slug=?,risk_flags=?,summary=?,updated_at=? WHERE id=?",
             (text, mime, _source_type(path), slug, _json(risks), _json(summ), _now(), evidence_id),
         )
-        try:
-            con.execute("DELETE FROM evidence_fts WHERE rowid=?", (evidence_id,))
-        except Exception:
-            pass
+        if pending_rebuild is None:
+            _rebuild_fts(con)
+        else:
+            pending_rebuild.add(evidence_id)
     else:
         cur = con.execute(
             "INSERT INTO evidence(source_id,content,mime_type,dossier_category,project_slug,risk_flags,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (source_id, text, mime, _source_type(path), slug, _json(risks), _json(summ), _now(), _now()),
         )
         evidence_id = cur.lastrowid
-    try:
-        con.execute(
-            "INSERT INTO evidence_fts(rowid,content,title,project_slug,dossier_category,summary) VALUES(?,?,?,?,?,?)",
-            (evidence_id, text, path.name, slug, _source_type(path), " ".join(summ)),
-        )
-    except Exception:
-        pass
+    if not old:
+        try:
+            con.execute(
+                "INSERT INTO evidence_fts(rowid,content,title,project_slug,dossier_category,summary) VALUES(?,?,?,?,?,?)",
+                (evidence_id, text, path.name, slug, _source_type(path), " ".join(summ)),
+            )
+        except sqlite3.OperationalError as exc:
+            if str(exc).lower() != "no such table: evidence_fts":
+                raise
     return True, evidence_id
 
 
@@ -579,18 +613,24 @@ def memory_ingest(req: IngestRequest, authorization: Optional[str] = Header(defa
             "INSERT INTO ingest_runs(run_id,started_at,actor,roots,metadata) VALUES(?,?,?,?,?)",
             (run_id, started, actor, _json([str(r) for r in roots]), _json({"force": req.force})),
         )
+        pending_rebuild = set()
         for path in _iter_files(roots, req.limit):
             files_seen += 1
             try:
-                changed, _eid = _upsert_doc(con, path, force=req.force)
+                changed, _eid = _upsert_doc(con, path, force=req.force, pending_rebuild=pending_rebuild)
                 if changed:
                     files_ingested += 1
                 else:
                     files_skipped += 1
+            except sqlite3.Error:
+                # Abort the entire transaction on storage or indexing failures.
+                raise
             except Exception as e:
                 files_skipped += 1
                 # Keep ingest resilient; detailed filesystem errors are summarized in ingest metadata/audit.
                 pass
+        if pending_rebuild:
+            _rebuild_fts(con)
         con.execute(
             "UPDATE ingest_runs SET finished_at=?, files_seen=?, files_ingested=?, files_skipped=?, metadata=? WHERE run_id=?",
             (_now(), files_seen, files_ingested, files_skipped, _json({"duration_sec": round(_now() - started, 3), "force": req.force}), run_id),
