@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -307,7 +309,16 @@ def test_malformed_sentinel_entry_is_server_corruption_not_signer_rejection(clie
     assert response.status_code == 500
 
 
-def test_corrupt_authorization_window_over_signed_limit_is_server_failure(client, tokens):
+@pytest.mark.parametrize("override", [
+    {"window": timedelta(days=1)},
+    {"target_environment": "UNKNOWN"},
+    {"key_fingerprint_sha256": "z" * 64},
+    {"key_fingerprint_sha256": "0" * 63},
+    {"nonce": "short"},
+    {"key_id": "k" * 129},
+    {"prime_id": "p" * 129},
+])
+def test_corrupt_stored_authorization_is_server_failure(client, tokens, override):
     _, admin = tokens
     private = _configure_sentinel(client)
     assert _create_passport(client, admin).status_code == 201
@@ -323,7 +334,8 @@ def test_corrupt_authorization_window_over_signed_limit_is_server_failure(client
                     "key_fingerprint_sha256": "0" * 64,
                     "nonce": "nonce-corrupt-0123456789",
                     "issued_at": now.isoformat(),
-                    "expires_at": (now + timedelta(days=1)).isoformat(),
+                    "expires_at": (now + override.get("window", timedelta(minutes=5))).isoformat(),
+                    **{key: value for key, value in override.items() if key != "window"},
                 }
             }
         }

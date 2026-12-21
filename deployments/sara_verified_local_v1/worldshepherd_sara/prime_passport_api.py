@@ -14,7 +14,7 @@ from .event_outbox import (
     queue_events_outbox_patch,
 )
 from .models import AuditRecord
-from .prime_configuration_custody import PrimeActivationDisposition, PrimeCustodyState
+from .prime_configuration_custody import PrimeActivationDisposition, PrimeCustodyState, PrimeEnvironment
 from .prime_passport import (
     PrimeDigitalPassport,
     PrimeMissionCompletionRequest,
@@ -536,6 +536,17 @@ def authorize_prime_requalification(
             ):
                 raise _PassportRegistryInvalid("PRIME SENTINEL authorization registry validation failed")
             try:
+                PrimeEnvironment(entry["target_environment"])
+                fingerprint = entry["key_fingerprint_sha256"]
+                if (
+                    not 1 <= len(record_id) <= 128
+                    or len(entry["prime_id"]) > 128
+                    or len(entry["key_id"]) > 128
+                    or not 16 <= len(entry["nonce"]) <= 128
+                    or len(fingerprint) != 64
+                    or any(c not in "0123456789abcdef" for c in fingerprint)
+                ):
+                    raise ValueError("invalid stored authorization")
                 issued = datetime.fromisoformat(entry["issued_at"].replace("Z", "+00:00"))
                 expires = datetime.fromisoformat(entry["expires_at"].replace("Z", "+00:00"))
             except ValueError as exc:
