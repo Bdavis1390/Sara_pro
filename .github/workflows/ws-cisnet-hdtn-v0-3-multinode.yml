@@ -3,6 +3,7 @@ name: WS CISNET HDTN v0.3 Multinode Persistence
 on:
   pull_request:
     paths:
+      - "integrations/hdtn/upstream.json"
       - "integrations/hdtn/v0_3/**"
       - ".github/workflows/ws-cisnet-hdtn-v0-3-multinode.yml"
       - "docs/WS_CISNET_HDTN_V0_3.md"
