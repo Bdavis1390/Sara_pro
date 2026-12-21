@@ -28,18 +28,18 @@ jobs:
 
     steps:
       - name: Check out handoff controller
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: controller
 
       - name: Check out exact frozen candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: baf10ed485440da0ca7c9d3369bfe9a82e6b80b6
           path: candidate
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
@@ -155,7 +155,7 @@ jobs:
 
       - name: Upload hosted preflight evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ws-sara-eval-v1-hosted-preflight-${{ github.run_id }}
           path: controller/evaluation/WS-SARA-EVAL-v1/build
