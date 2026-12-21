@@ -13,22 +13,29 @@ class AgentProbeError(ValueError):
     """Raised when an experiment cannot be run without losing provenance."""
 
 
-def _validate_json_value(value: Any, path: str = "$") -> None:
+def _validate_json_value(value: Any, path: str = "$", ancestors: set[int] | None = None) -> None:
+    if isinstance(value, (list, dict)):
+        if ancestors is None:
+            ancestors = set()
+        key = id(value)
+        if key in ancestors:
+            raise AgentProbeError(f"{path} contains a circular reference")
+        ancestors.add(key)
+        try:
+            entries = enumerate(value) if isinstance(value, list) else value.items()
+            for field, item in entries:
+                if isinstance(value, dict) and not isinstance(field, str):
+                    raise AgentProbeError(f"{path} contains a non-string object key")
+                child = f"{path}[{field}]" if isinstance(value, list) else f"{path}.{field}"
+                _validate_json_value(item, child, ancestors)
+        finally:
+            ancestors.remove(key)
+        return
     if value is None or isinstance(value, (str, bool, int)):
         return
     if isinstance(value, float):
         if not math.isfinite(value):
             raise AgentProbeError(f"{path} contains a non-finite float")
-        return
-    if isinstance(value, list):
-        for index, item in enumerate(value):
-            _validate_json_value(item, f"{path}[{index}]")
-        return
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise AgentProbeError(f"{path} contains a non-string object key")
-            _validate_json_value(item, f"{path}.{key}")
         return
     raise AgentProbeError(
         f"{path} contains non-JSON type {type(value).__name__}"
@@ -144,7 +151,7 @@ def _ensure_json_object(value: Any, context: str) -> dict[str, Any]:
         raise AgentProbeError(f"{context} must return a JSON object")
     try:
         _canonical(value)
-    except (AgentProbeError, TypeError, ValueError) as exc:
+    except (AgentProbeError, TypeError, ValueError, RecursionError) as exc:
         raise AgentProbeError(
             f"{context} returned a non-JSON-compatible object"
         ) from exc

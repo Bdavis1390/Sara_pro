@@ -140,6 +140,18 @@ class AgentProbeTests(unittest.TestCase):
         run.records[0].action["bid"] = -12345
         self.assertTrue(ledger.verify())
 
+    def test_cycles_rejected_but_shared_subtrees_allowed(self):
+        adapters = self.adapters()
+        action = {}
+        adapters[0] = FunctionAgentAdapter(adapters[0].descriptor, lambda obs: action)
+        for cycle in (action, [action]):
+            action["child"] = cycle
+            with self.assertRaises(AgentProbeError):
+                run_probe(self.manifest(), adapters, self.observations())
+        shared = {"bid": 7}
+        action["child"] = [shared, shared]
+        run_probe(self.manifest(), adapters, self.observations())
+
     def test_non_object_action_fails_closed(self):
         adapters = self.adapters()
         adapters[0] = FunctionAgentAdapter(
