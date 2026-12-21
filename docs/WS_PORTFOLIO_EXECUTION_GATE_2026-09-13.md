@@ -8,7 +8,7 @@ Consolidate the broad Worldshepherd portfolio into three active programs while p
 ## Program 1 — Capture and Revenue
 
 ### Immediate public-sector software opportunity
-NAVWAR topic DON26BX05-NP004 is open with a public due date of 2026-09-23. The topic seeks software for unified assured-PNT operational awareness and decision support, emphasizing data integration, common operating picture, workflow automation, visualization, operator assistance, and containerized isolated deployment.
+For NAVWAR topic DON26BX05-NP004, the historical planning cutoff was noon EDT on September 23, 2026 (`2026-09-23T12:00:00-04:00`). This date has passed. Before relying on the cutoff or treating the topic as open, verify the controlling DSIP/DoW notice and amendments for this specific topic and archive the dated source. The topic seeks software for unified assured-PNT operational awareness and decision support, emphasizing data integration, common operating picture, workflow automation, visualization, operator assistance, and containerized isolated deployment.
 
 Worldshepherd candidate fit:
 - SARA: governed workflow/orchestration
