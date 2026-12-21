@@ -198,3 +198,16 @@ def test_event_identity_is_source_identity_not_mutable_payload():
 
     assert altered.stable_event_id() == original.stable_event_id()
     assert altered.bridge_payload_sha256() != original.bridge_payload_sha256()
+
+
+def test_parent_count_and_complete_envelope_budget():
+    refs = tuple(str(i) for i in range(128))
+    envelope = _army_envelope(parent_refs=refs)
+    assert len(envelope.semantic_payload()["parent_refs"]) == 128
+    with pytest.raises(ValidationError):
+        _army_envelope(parent_refs=refs + ("overflow",))
+    with pytest.raises(ValueError):
+        envelope.model_copy(update={"parent_refs": refs + ("extra",)}).semantic_payload()
+    with pytest.raises(ValidationError, match="maximum serialized size"):
+        _army_envelope(parent_refs=tuple(r + "x" * 250 for r in refs),
+                       payload={"data": ["a" * 4000] * 5})

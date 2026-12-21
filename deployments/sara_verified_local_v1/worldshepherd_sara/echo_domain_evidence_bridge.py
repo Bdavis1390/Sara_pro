@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .echo_event_store import EchoEventStore, EchoIngestResult
 from .evidence_artifacts import ArtifactEvidence, ArtifactRole, artifact_from_bytes
-from .limits import validate_json_resource
+from .limits import MAX_SEQUENCE_ITEMS, validate_json_resource
 from .models import AuditRecord
 
 
@@ -110,7 +110,7 @@ class DomainEvidenceEnvelope(BaseModel):
     claim_state: str = Field(min_length=1, max_length=64)
     claims_boundary: str = Field(min_length=1, max_length=2048)
     payload: FrozenDict
-    parent_refs: tuple[str, ...] = ()
+    parent_refs: tuple[str, ...] = Field(default=(), max_length=MAX_SEQUENCE_ITEMS)
     human_signoff: bool = False
     execution_attempted: bool = False
 
@@ -148,7 +148,7 @@ class DomainEvidenceEnvelope(BaseModel):
 
     @model_validator(mode="after")
     def evidence_only(self) -> "DomainEvidenceEnvelope":
-        self._assert_evidence_only()
+        self.semantic_payload()
         return self
 
     def _assert_evidence_only(self) -> None:
@@ -168,8 +168,11 @@ class DomainEvidenceEnvelope(BaseModel):
         self._assert_evidence_only()
         # Convert the sealed structure through strict canonical JSON to produce a new
         # detached object for every emission. No caller-owned nested reference is reused.
+        if len(self.parent_refs) > MAX_SEQUENCE_ITEMS:
+            raise ValueError("too many parent references")
+        self.unique_parent_refs(self.parent_refs)
         detached_payload = json.loads(_canonical_json(self.payload))
-        return {
+        semantic = {
             "schema": BRIDGE_SCHEMA,
             "domain": self.domain,
             "source_kind": self.source_kind,
@@ -183,6 +186,8 @@ class DomainEvidenceEnvelope(BaseModel):
             "execution_attempted": self.execution_attempted,
             "bridge_claims_boundary": CLAIMS_BOUNDARY,
         }
+
+        return validate_json_resource(semantic)
 
     def bridge_payload_sha256(self) -> str:
         return _sha256_prefixed(self.semantic_payload())
