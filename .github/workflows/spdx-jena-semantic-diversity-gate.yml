@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out exact source head
-        uses: actions/checkout@v4
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0 (Node 24)
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -37,7 +37,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0 (Node 24)
         with:
           python-version: '3.12'
 
@@ -253,6 +253,110 @@ jobs:
           grep -q 'Conforms: False' /tmp/pyshacl-semantic-invalid.log
           grep -q 'Value does not have class' /tmp/pyshacl-semantic-invalid.log
 
+      - name: Verify normalization-assisted exact SPDX control separately
+        run: |
+          export JENA_HOME="/tmp/apache-jena-${JENA_VERSION}"
+          export MODEL=/tmp/spdx-3.0.1-model.ttl POSITIVE=/tmp/spdx-baseline.nt NEGATIVE=/tmp/spdx-semantic-invalid.nt OUT=spdx_jena_semantic_evidence_ci/ontology-assisted
+          set -euo pipefail
+          : "${JENA_HOME:?}" "${MODEL:?}" "${POSITIVE:?}" "${NEGATIVE:?}" "${OUT:?}"
+          test "$(sha256sum "$MODEL" | awk '{print $1}')" = 30ebb4af2d70a9809044ef46f44cc3dc5125226d70f818a50ed2e1d5f404c593
+          mkdir -p "$OUT"
+          # Verify exact fixture roles and presence of the three named individuals before adding types.
+          cat > "$OUT/fixture-role.rq" <<'SPARQL'
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX c: <https://spdx.org/rdf/3.0.1/terms/Core/>
+          ASK WHERE {
+           ?ci rdf:type c:CreationInfo; c:createdBy ?creator .
+           FILTER(isBlank(?ci))
+           FILTER NOT EXISTS { ?other rdf:type c:CreationInfo . FILTER(?other != ?ci) }
+           FILTER NOT EXISTS { ?ci c:createdBy ?otherCreator . FILTER(?creator != ?otherCreator) }
+           FILTER NOT EXISTS {
+           VALUES ?term { <https://spdx.org/rdf/3.0.1/terms/Software/SoftwarePurpose/library> <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/core> <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/software> }
+           FILTER NOT EXISTS { ?s ?p ?term }
+           }
+          }
+          SPARQL
+          for graph in "$POSITIVE" "$NEGATIVE"; do
+            "$JENA_HOME/bin/arq" --data="$graph" --query="$OUT/fixture-role.rq" --results=JSON > "$OUT/role-$(basename "$graph").json"
+            python -c 'import json,sys; assert json.load(open(sys.argv[1]))["boolean"] is True' "$OUT/role-$(basename "$graph").json"
+          done
+          # Same pinned canonical bytes are kept; add only pySHACL-equivalent class meta bridge in a derived graph.
+          cp "$MODEL" "$OUT/derived-shapes.ttl"
+          cat >> "$OUT/derived-shapes.ttl" <<'TTL'
+          <http://www.w3.org/2002/07/owl#Class> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://www.w3.org/2000/01/rdf-schema#Class> .
+          <http://www.w3.org/2002/07/owl#DatatypeProperty> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#Property> .
+          TTL
+          cat > "$OUT/subclass.rq" <<'SPARQL'
+          CONSTRUCT { ?s <http://www.w3.org/2000/01/rdf-schema#subClassOf> ?o }
+          WHERE { ?s <http://www.w3.org/2000/01/rdf-schema#subClassOf> ?o FILTER(isIRI(?s) && isIRI(?o)) }
+          SPARQL
+          cat > "$OUT/named-individuals.rq" <<'SPARQL'
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX owl: <http://www.w3.org/2002/07/owl#>
+          CONSTRUCT { ?v rdf:type ?t } WHERE {
+          VALUES ?v { <https://spdx.org/rdf/3.0.1/terms/Software/SoftwarePurpose/library> <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/core> <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/software> }
+          ?v a owl:NamedIndividual ; a ?t .
+          FILTER(isIRI(?t) && ?t != owl:NamedIndividual)
+          }
+          SPARQL
+          "$JENA_HOME/bin/arq" --data="$MODEL" --query="$OUT/subclass.rq" > "$OUT/subclass.ttl"
+          "$JENA_HOME/bin/arq" --data="$MODEL" --query="$OUT/named-individuals.rq" > "$OUT/individuals.ttl"
+          # An exact count and exact triples ensure no unexpected additions.
+          cat > "$OUT/individuals-check.rq" <<'SPARQL'
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          ASK WHERE {
+          <https://spdx.org/rdf/3.0.1/terms/Software/SoftwarePurpose/library> rdf:type <https://spdx.org/rdf/3.0.1/terms/Software/SoftwarePurpose> .
+          <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/core> rdf:type <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType> .
+          <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType/software> rdf:type <https://spdx.org/rdf/3.0.1/terms/Core/ProfileIdentifierType> .
+          { SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o } } FILTER(?n=3)
+          }
+          SPARQL
+          "$JENA_HOME/bin/arq" --data="$OUT/individuals.ttl" --query="$OUT/individuals-check.rq" --results=JSON > "$OUT/individuals-check.json"
+          python -c 'import json,sys; assert json.load(open(sys.argv[1]))["boolean"] is True' "$OUT/individuals-check.json"
+          cat "$POSITIVE" "$OUT/subclass.ttl" "$OUT/individuals.ttl" > "$OUT/baseline-derived.ttl"
+          cat "$NEGATIVE" "$OUT/subclass.ttl" "$OUT/individuals.ttl" > "$OUT/negative-derived.ttl"
+          "$JENA_HOME/bin/shacl" validate --shapes "$OUT/derived-shapes.ttl" --data "$OUT/baseline-derived.ttl" > "$OUT/baseline-report.ttl"
+          "$JENA_HOME/bin/shacl" validate --shapes "$OUT/derived-shapes.ttl" --data "$OUT/negative-derived.ttl" > "$OUT/negative-report.ttl"
+          cat > "$OUT/baseline-report.rq" <<'SPARQL'
+          PREFIX sh: <http://www.w3.org/ns/shacl#>
+          ASK WHERE { ?report a sh:ValidationReport; sh:conforms true . FILTER NOT EXISTS {?report sh:result ?r} {SELECT (COUNT(*) AS ?n) WHERE {?report a sh:ValidationReport}} FILTER(?n=1) }
+          SPARQL
+          cat > "$OUT/negative-report.rq" <<'SPARQL'
+          PREFIX sh: <http://www.w3.org/ns/shacl#>
+          ASK WHERE {
+            ?report a sh:ValidationReport; sh:conforms false; sh:result ?r .
+            ?r a sh:ValidationResult; sh:focusNode ?focus; sh:resultPath <https://spdx.org/rdf/3.0.1/terms/Core/createdBy>; sh:sourceConstraintComponent sh:ClassConstraintComponent; sh:value <urn:worldshepherd:spdx:package:validator> .
+            FILTER(isBlank(?focus))
+            { SELECT (COUNT(*) AS ?n) WHERE {?report a sh:ValidationReport} } FILTER(?n=1)
+            FILTER NOT EXISTS { ?report sh:result ?other . FILTER(?r != ?other) }
+          }
+          SPARQL
+          for name in baseline negative; do
+            "$JENA_HOME/bin/arq" --data="$OUT/$name-report.ttl" --query="$OUT/$name-report.rq" --results=JSON > "$OUT/$name-report-check.json"
+            python -c 'import json,sys; assert json.load(open(sys.argv[1]))["boolean"] is True' "$OUT/$name-report-check.json"
+          done
+          python - "$OUT" "$MODEL" "$POSITIVE" "$NEGATIVE" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          out=Path(sys.argv[1])
+          def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+          files={name:sha(out/name) for name in ("derived-shapes.ttl","subclass.ttl","individuals.ttl","baseline-derived.ttl","negative-derived.ttl","baseline-report.ttl","negative-report.ttl")}
+          record={
+           "state":"NORMALIZATION_ASSISTED_EXACT_CONTROL_AGREEMENT",
+           "canonical_raw_outcome_preserved_separately":True,
+           "canonical_model_sha256":sha(sys.argv[2]),
+           "original_baseline_sha256":sha(sys.argv[3]),
+           "original_negative_sha256":sha(sys.argv[4]),
+           "derived_sha256":files,
+           "baseline_conforms":True,"negative_exact_createdBy_class_violation":True,
+           "sole_creationinfo_role_checked_in_both_inputs":True,
+           "normalization":"2 explicit shapes meta-class bridges; asserted named subclass hierarchy; 3 referenced named individual concrete types; no domain/range inference",
+           "general_conformance_established":False,"independent_external_validation_established":False,"release_approved":False
+          }
+          (out/"normalization-assisted-evidence.json").write_text(json.dumps(record,indent=2,sort_keys=True)+"\n")
+          print(record["state"])
+          PY
+
       - name: Build claims-controlled interoperability evidence
         run: |
           set -euo pipefail
@@ -380,7 +484,7 @@ jobs:
           PY
 
       - name: Upload Jena semantic interoperability evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0 (Node 24)
         with:
           name: spdx-jena-semantic-interoperability-evidence
           path: spdx_jena_semantic_evidence_ci
