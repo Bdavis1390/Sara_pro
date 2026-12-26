@@ -1,7 +1,7 @@
 # SolidJS upstream contribution lane — Async Frame Integrity
 
-**Status:** CANDIDATE / UNVERIFIED LOCALLY  
-**Upstream target:** `solidjs/solid:next`  
+**Status:** CANDIDATE / UNVERIFIED LOCALLY\
+**Upstream target:** `solidjs/solid:next`\
 **Prepared:** 2026-09-14
 
 ## Objective
