@@ -1,8 +1,8 @@
 # Worldshepherd ↔ CoSAI CBAE Public-Safe Governance Trace v0.1
 
-**Status:** external review candidate  
-**Claims posture:** IMPLEMENTED IN SOFTWARE / REQUIRES PARTNER VALIDATION, field by field as stated below  
-**Repository snapshot:** `main` at `48ea5c8466946d7d1ac426f9658a7fed5b8a8a55`  
+**Status:** external review candidate\
+**Claims posture:** IMPLEMENTED IN SOFTWARE / REQUIRES PARTNER VALIDATION, field by field as stated below\
+**Repository snapshot:** `main` at `48ea5c8466946d7d1ac426f9658a7fed5b8a8a55`\
 **External reference:** [CoSAI WS4 issue #146 — Capability-Bounded Autonomous Execution (CBAE)](https://github.com/cosai-oasis/ws4-secure-design-agentic-systems/issues/146)
 
 ## Purpose
