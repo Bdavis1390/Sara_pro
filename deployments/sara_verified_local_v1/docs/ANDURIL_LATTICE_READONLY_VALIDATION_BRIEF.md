@@ -1,7 +1,7 @@
 # Worldshepherd / WS-HMAA — Lattice Sandbox Read-Only Validation Brief
 
-**Document status:** non-confidential technical validation brief  
-**Requested scope:** `read-only-sandbox-interoperability`  
+**Document status:** non-confidential technical validation brief\
+**Requested scope:** `read-only-sandbox-interoperability`\
 **Current claim state:** `IMPLEMENTED IN SOFTWARE` / `REQUIRES PARTNER VALIDATION`
 
 ## Objective
