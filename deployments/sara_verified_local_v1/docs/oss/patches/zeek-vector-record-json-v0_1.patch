@@ -1,3 +1,4 @@
+diff --git a/src/threading/SerialTypes.h b/src/threading/SerialTypes.h
 --- a/src/threading/SerialTypes.h
 +++ b/src/threading/SerialTypes.h
 @@ -132,6 +132,11 @@ struct Value {
@@ -20,6 +21,7 @@
          addr_t addr_val;
          subnet_t subnet_val;
          struct {
+diff --git a/src/threading/SerialTypes.cc b/src/threading/SerialTypes.cc
 --- a/src/threading/SerialTypes.cc
 +++ b/src/threading/SerialTypes.cc
 @@ -105,6 +105,16 @@ Value::Value(const Value& other) {
@@ -69,7 +71,7 @@
          }
  
          default: return false;
-@@ -327,6 +351,32 @@ bool Value::Read(detail::SerializationFormat* fmt) {
+@@ -327,6 +351,33 @@ bool Value::Read(detail::SerializationFormat* fmt) {
              return true;
          }
  
@@ -103,7 +105,7 @@
          default: {
              reporter->InternalWarning("unsupported type %s (%d) in Value::Read", type_name(type),
                                        static_cast<int>(type));
-@@ -395,6 +445,18 @@ bool Value::Write(detail::SerializationFormat* fmt) const {
+@@ -395,6 +446,18 @@ bool Value::Write(detail::SerializationFormat* fmt) const {
              return true;
          }
  
@@ -122,6 +124,7 @@
          default: {
              reporter->InternalWarning("unsupported type %s in Value::Write", type_name(type));
              return false;
+diff --git a/src/logging/Manager.cc b/src/logging/Manager.cc
 --- a/src/logging/Manager.cc
 +++ b/src/logging/Manager.cc
 @@ -1512,6 +1512,42 @@ threading::Value Manager::ValToLogVal(WriterInfo* info, const Stream* stream, s
@@ -167,6 +170,7 @@
          default: reporter->InternalError("unsupported type %s for log_write", type_name(lval.type));
      }
  
+diff --git a/src/threading/formatters/JSON.cc b/src/threading/formatters/JSON.cc
 --- a/src/threading/formatters/JSON.cc
 +++ b/src/threading/formatters/JSON.cc
 @@ -222,6 +222,19 @@ void JSON::BuildJSON(zeek::json::detail::NullDoubleWriter& writer, Value* val,
@@ -189,6 +193,7 @@
          default: reporter->Warning("Unhandled type in JSON::BuildJSON"); break;
      }
  }
+diff --git a/src/logging/writers/ascii/Ascii.cc b/src/logging/writers/ascii/Ascii.cc
 --- a/src/logging/writers/ascii/Ascii.cc
 +++ b/src/logging/writers/ascii/Ascii.cc
 @@ -414,6 +414,16 @@ bool Ascii::DoInit(const WriterInfo& info, int num_fields, const threading::Fie
