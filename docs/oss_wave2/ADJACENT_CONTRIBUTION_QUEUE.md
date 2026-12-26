@@ -10,7 +10,7 @@ Candidates are promoted only after checking the live upstream issue, current sou
 
 ### ROS 2 rclcpp #3213 — bounded executor event queues
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **96/100**
 
 `EventsCBGExecutor` may grow its ready-event queue without bound when producers outrun callback execution. Upstream explicitly asks for a `max_events` policy and for the behavior at saturation to be designed.
@@ -27,7 +27,7 @@ Source review found that naïvely compressing/counting pending events is unsafe 
 
 ### Autoware Universe #12460 — GoalPlanner callback-group lifetime crash
 
-Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**\
 Internal screening score: **96/100**
 
 Repeated planning-goal churn can abort the `behavior_path_planner` component container with an rclcpp guard-condition/wait-set error. Current source still creates lane/freespace callback groups inside each short-lived `GoalPlannerModule`, while the longer-lived manager repeatedly creates new module instances from the same node.
@@ -49,7 +49,7 @@ Claims state: **SOURCE-SUPPORTED LIFETIME MISMATCH / THIRD-PARTY WORKAROUND VALI
 
 ### OPA #8772 — load-aware health and backpressure signals
 
-Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**\
 Internal screening score: **95/100**
 
 OPA can report healthy plugin/evaluation state without expressing saturation. Current source confirms the decision-log plugin marks itself `StateOK` while independent counters can record decisions dropped by rate limiting and buffer-size limits. A deployment can therefore look healthy while audit evidence is being discarded.
@@ -68,7 +68,7 @@ Claims state: **SOURCE-CONFIRMED SEMANTIC-HEALTH GAP / DESIGN REQUIRES MAINTAINE
 
 ### ROS 2 rclcpp #2962 — TimeSource clock-thread teardown deadlock
 
-Status: **OPEN / NO MATCHING FIX PR FOUND / CLIENT-LIBRARY WG REQUESTED INDEPENDENT REPRODUCTION**  
+Status: **OPEN / NO MATCHING FIX PR FOUND / CLIENT-LIBRARY WG REQUESTED INDEPENDENT REPRODUCTION**\
 Internal screening score: **94/100**
 
 Rolling tests can intermittently hang while `TimeSource::NodeState::destroy_clock_sub()` waits for the dedicated clock executor thread to join. The issue is strongly scheduling-sensitive: the reporter reproduced it on constrained systems and failed to reproduce it on a much higher-core machine even after far more iterations.
@@ -88,7 +88,7 @@ Claims state: **SOURCE-REVIEWED REPRODUCTION CANDIDATE / ROOT CAUSE NOT PROVEN I
 
 ### Kyverno #17542 — distinguish not-applicable from pass
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **93/100**
 
 CEL `.all()` over an empty filtered set evaluates true, so a resource with no applicable nested items can be reported as passing. That makes `not evaluated` indistinguishable from `evaluated and compliant`.
@@ -104,7 +104,7 @@ This should start as a design/test contribution because API shape requires maint
 
 ### SPIFFE/SPIRE #7236 — health-cache freshness
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **93/100**
 
 SPIRE's shared health cache may serve a health result up to roughly one minute old after initial readiness. A brief shared-database outage can therefore leave HA replicas marked unhealthy long after recovery.
@@ -121,7 +121,7 @@ A source-reviewed patch draft is included in this branch. It remains **REQUIRES 
 
 ### SPIFFE/SPIRE #7111 — independent retry/backoff policy
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **91/100**
 
 Agent API retry backoff is coupled to the reconciliation sync interval and can become very long after a transient API/network failure.
@@ -136,7 +136,7 @@ Worldshepherd contribution shape:
 
 ### Gazebo Sim #3979 — physics collider survives late entity removal
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **91/100**
 
 Source review indicates removal processing currently occurs in an update phase even though removed-component traversal is documented for `PostUpdate`. The cleanup path also requires entity hierarchy information, making a simple deferred entity-ID queue potentially insufficient.
@@ -150,7 +150,7 @@ Worldshepherd contribution shape:
 
 ### GNU Radio #8195 — low-normalized-frequency Signal Source error
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **90/100**
 
 Source review points to fixed-point NCO phase-increment quantization as the leading mechanism. At 1 Hz / 100 MS/s the ideal fixed increment is approximately 42.94967296, while the current conversion yields 42, predicting approximately 0.9778887 Hz or about -2.211% error before other effects.
@@ -166,7 +166,7 @@ Worldshepherd contribution shape:
 
 ### Keylime #1941 — push-attestation cadence contract
 
-Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND IN KEYLIME OR RUST-KEYLIME**  
+Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND IN KEYLIME OR RUST-KEYLIME**\
 Internal screening score: **92/100**
 
 Current source confirms inconsistent fallback semantics for the same cadence contract: most verifier paths use `quote_interval` fallback 2 seconds, the rejection/backoff path uses 60 seconds, one attestation-model read has no fallback, and the Rust push agent explicitly defaults its local fallback interval to 60 seconds. A malformed successful response can therefore fall back from verifier-directed cadence to the local 60-second interval.
@@ -183,7 +183,7 @@ Claims state: **SOURCE-CONFIRMED CROSS-REPO CONFIGURATION MISMATCH / CONTRACT RE
 
 ### in-toto Witness #789 — accepted non-zero command outcomes
 
-Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND / MAINTAINER DISCUSSION ACTIVE**  
+Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND / MAINTAINER DISCUSSION ACTIVE**\
 Internal screening score: **91/100**
 
 Security and compliance tools can legitimately use non-zero exit codes to report findings. Current go-witness source already records the child exit code in the command-run attestation, then returns `exec.ExitError`; the outer Witness runner propagates that error before signed output is written.
@@ -200,7 +200,7 @@ This is likely a cross-repo `witness` + `go-witness` design. A maintainer is alr
 
 ### Keylime #1909 — cumulative attestation-failure counter
 
-Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / UNASSIGNED / NO MATCHING FIX PR FOUND**\
 Internal screening score: **90/100**
 
 Keylime records cumulative successful attestations and the current consecutive failure streak but not lifetime failed attestations. After recovery, monitoring cannot reconstruct failure history without external persistent state.
@@ -218,7 +218,7 @@ Architectural gate: open issue #1880 documents stale/no-op behavior from Keylime
 
 ### ArduPilot #34365 — STM32H7 type2 I2C kernel-clock/timing mismatch
 
-Status: **OPEN / NO ACTUAL FIX PR FOUND / SOURCE DESIGN ALREADY DISCUSSED**  
+Status: **OPEN / NO ACTUAL FIX PR FOUND / SOURCE DESIGN ALREADY DISCUSSED**\
 Internal screening score: **90/100**
 
 The type2 STM32H7 configuration can select PCLK1 for I2C1/2/3/5 while ArduPilot uses hardcoded H7 `TIMINGR` constants derived for roughly 32 MHz. The issue derives roughly 415 kHz counter timing for a requested 100 kHz bus on SPRacingH7RF and a direct SCLDEL mismatch of roughly 61.5 ns versus a 250 ns standard-mode setup requirement.
@@ -236,7 +236,7 @@ Claims state: **SUPPORTED BY SOURCE/COUNTER DERIVATION / REQUIRES LAB VALIDATION
 
 ### ROS 2 rclpy #1720 — intermittent service-response timeout
 
-Status: **OPEN / NO MATCHING FIX PR FOUND**  
+Status: **OPEN / NO MATCHING FIX PR FOUND**\
 Internal screening score: **88/100**
 
 Repeated sequential Humble service calls intermittently produce `service_send_response` timeout warnings while the system later recovers.
