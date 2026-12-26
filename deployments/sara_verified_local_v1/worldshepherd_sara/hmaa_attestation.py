@@ -136,7 +136,9 @@ def attest_candidate_captures(
     mission_id = next(iter(mission_ids))
 
     distinct_hashes = sorted({reference.capture_sha256 for reference in references})
-    repeatable = len(distinct_hashes) >= required_distinct_captures
+    # A replay can generate fresh event IDs and timestamps for identical input.
+    distinct_inputs = len({reference.fixture_sha256 for reference in references})
+    repeatable = distinct_inputs >= required_distinct_captures
     state = (
         HMAAAttestationState.EXTERNAL_ATTESTATION_REQUIRED
         if repeatable
@@ -146,7 +148,7 @@ def attest_candidate_captures(
     if not repeatable:
         blockers.append(
             f"requires {required_distinct_captures} distinct qualifying captures; "
-            f"found {len(distinct_hashes)}"
+            f"found {distinct_inputs}"
         )
     blockers.append(
         "independent external/partner attestation is required before any live-validation claim"
@@ -164,7 +166,7 @@ def attest_candidate_captures(
         mission_id=mission_id,
         state=state,
         capture_count=len(references),
-        distinct_capture_count=len(distinct_hashes),
+        distinct_capture_count=distinct_inputs,
         repeatability_satisfied=repeatable,
         aggregate_sha256=aggregate,
         live_environment_validated=False,
