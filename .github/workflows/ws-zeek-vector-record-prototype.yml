@@ -58,15 +58,34 @@ jobs:
         working-directory: external/zeek
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache-zeek
-        run: >-
-          ./configure
-          --generator=Ninja
-          -D CMAKE_CXX_STANDARD_LIBRARIES:STRING=-luv
-          --build-type=Release
-          --ccache
-          --disable-btest-pcaps
-          --disable-broker-tests
-          --disable-cpp-tests
+        run: |
+          set -euo pipefail
+          # Use a distinct include root so GCC searches it before /usr/local/include.
+          headers="$RUNNER_TEMP/zeek-node-headers"
+          mkdir -p "$headers"
+          ln -s /usr/include/node "$headers/node"
+          cat > "$RUNNER_TEMP/zeek-node-check.cc" <<'CPP'
+          #include <node/node.h>
+          #include <uv.h>
+          #include <cstdlib>
+          int main() {
+              if (std::atoi(v8::V8::GetVersion()) != V8_MAJOR_VERSION) return 1;
+              return uv_run(uv_default_loop(), UV_RUN_NOWAIT);
+          }
+          CPP
+          g++ -std=c++17 -I"$headers" -I"$headers/node" "$RUNNER_TEMP/zeek-node-check.cc" \
+            -lnode -luv -o "$RUNNER_TEMP/zeek-node-check"
+          "$RUNNER_TEMP/zeek-node-check"
+          ./configure \
+            -D NODEJS_INCLUDE_DIR:PATH="$headers" \
+            -D UV_INCLUDE_DIR:PATH=/usr/include \
+            --generator=Ninja \
+            -D CMAKE_CXX_STANDARD_LIBRARIES:STRING=-luv \
+            --build-type=Release \
+            --ccache \
+            --disable-btest-pcaps \
+            --disable-broker-tests \
+            --disable-cpp-tests
 
       - name: Build patched Zeek
         working-directory: external/zeek
