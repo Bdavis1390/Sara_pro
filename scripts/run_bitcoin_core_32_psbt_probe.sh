@@ -58,7 +58,7 @@ cmake --build "$BUILD" --target bitcoind bitcoin-cli -j "${BC32_BUILD_JOBS:-2}"
 python3 "$PROBE" \
   --bitcoind "$BUILD/bin/bitcoind" \
   --bitcoin-cli "$BUILD/bin/bitcoin-cli" \
-  --expected-version-substring "v32.0.0rc1" \
+  --expected-version-substring "$PINNED_TAG" \
   --prime-gate-id "${BC32_PRIME_GATE_ID:-UNSET}" \
   --operator "${BC32_OPERATOR:-${GITHUB_ACTOR:-UNRECORDED}}" \
   --evidence "$EVIDENCE"
