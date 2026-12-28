@@ -88,6 +88,7 @@ jobs:
             --disable-cpp-tests
 
       - name: Build patched Zeek
+        id: build
         working-directory: external/zeek
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache-zeek
@@ -111,10 +112,11 @@ jobs:
 
           jq -s -e '
             length == 3 and
+            all(.[] | select(has("answers")); (.answers | type) == "array") and
             ([.[] | select(.case_id == "multiple")] | length) == 1 and
             ([.[] | select(.case_id == "empty")] | length) == 1 and
             ([.[] | select(.case_id == "absent")] | length) == 1 and
-            (([.[] | select(.case_id == "multiple")][0].answers | type) == "array") and
+            ([.[] | select(.case_id == "multiple")][0].answers | length) == 2 and
             (([.[] | select(.case_id == "multiple")][0].answers[0] | type) == "object") and
             ([.[] | select(.case_id == "multiple")][0].answers[0].rdata == "192.0.2.10") and
             ([.[] | select(.case_id == "multiple")][0].answers[0].ttl == 300) and
@@ -126,12 +128,8 @@ jobs:
             (([.[] | select(.case_id == "absent")][0] | has("answers")) == false)
           ' ws-vector-record.log
 
-          if jq -e -r '.answers? // empty' ws-vector-record.log | grep -q '^\['; then
-            echo 'Unexpected stringified JSON detected in answers' >&2
-            exit 1
-          fi
-
       - name: Prove TSV path rejects unsupported vector-record shape clearly
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -150,6 +148,7 @@ jobs:
           grep -F 'ASCII/TSV output does not support vector[record]' stderr.txt
 
       - name: Run focused existing JSON logging regression
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
