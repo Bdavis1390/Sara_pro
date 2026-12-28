@@ -16,6 +16,9 @@ jobs:
   zeek-vector-record-prototype:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # zeek-path-dev.sh reads this variable under set -u.
+      ZEEK_PLUGIN_PATH: ""
     steps:
       - name: Check out Worldshepherd source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -58,6 +61,7 @@ jobs:
         run: >-
           ./configure
           --generator=Ninja
+          -D CMAKE_CXX_STANDARD_LIBRARIES:STRING=-luv
           --build-type=Release
           --ccache
           --disable-btest-pcaps
@@ -68,7 +72,11 @@ jobs:
         working-directory: external/zeek
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache-zeek
-        run: ninja -C build -j2
+        run: |
+          set -euo pipefail
+          test -x auxil/btest/btest
+          ninja -C build -t commands src/zeek | grep -F -- ' -luv' > /dev/null
+          ninja -C build -j2
 
       - name: Prove native JSON array-of-object behavior
         shell: bash
@@ -128,7 +136,7 @@ jobs:
           set -euo pipefail
           source external/zeek/build/zeek-path-dev.sh
           cd external/zeek/testing/btest
-          btest -d scripts/base/frameworks/logging/ascii-json.zeek
+          ../../auxil/btest/btest -d scripts/base/frameworks/logging/ascii-json.zeek
 
       - name: Publish prototype summary
         if: always()
