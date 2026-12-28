@@ -144,8 +144,14 @@ jobs:
           zeek -b fixture-tsv.zeek >stdout.txt 2>stderr.txt
           rc=$?
           set -e
-          test "$rc" -ne 0
-          grep -F 'ASCII/TSV output does not support vector[record]' stderr.txt
+          echo "Zeek TSV fixture exit status: $rc"
+          cat stderr.txt >&2
+          # A writer can reject its stream without terminating the Zeek process.
+          # Require the specific rejection and verify that no records escaped.
+          test "$rc" -eq 0 || test "$rc" -eq 1
+          grep -Fq "ASCII/TSV output does not support vector[record] field 'answers'; enable JSON output" stderr.txt
+          test ! -s ws-vector-record.log
+          test ! -s stdout.txt
 
       - name: Run focused existing JSON logging regression
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
