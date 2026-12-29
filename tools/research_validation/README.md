@@ -1,0 +1,117 @@
+# Research Validation Pipeline v1
+
+**Claim state:** IMPLEMENTED IN SOFTWARE for manifest validation, bounded
+execution, statistical helpers, and evidence formatting. This pipeline does not
+establish a scientific claim or independent reproduction.
+
+## Gap analysis and integration status
+
+Recovery was reviewed against `234ef0c7fb4b11ffe3c79095d888afada61118c8`. It has
+domain-specific research code and a canonical claims/evidence policy, but no
+unified, versioned manifest, allowlisted research runner, normalized evidence
+report, independent-result comparator, or public-only reproduction bundle.
+No `AGENTS.md` exists; CONTRIBUTING and the claims/evidence and evidence-custody
+policies were reviewed. No equivalent open pipeline issue or PR was found by
+title search.
+
+PRs #567–#570 are separate unmerged draft branches. This implementation pins
+their exact source commits and defines fixed adapters, but intentionally does
+not vendor their implementations or claim integration while they are absent
+from `main`. Until each source PR is merged or its exact module snapshot is
+otherwise made available in the checkout, its adapter result is `UNAVAILABLE`.
+The local `builtin.descriptive` adapter is executable now and exists to prove
+the manifest, integrity, runner, and output contracts end to end. A second built-in adapter executes seeded permutation tests.
+
+| Pinned adapter | Required PR | Source commit | Current-main status |
+|---|---:|---|---|
+| `symbolic_graph` | #567 | `51b523dffad39df8c55a7d81a5abae50f939c20a` | unavailable |
+| `hypothesis_preregistry` | #568 | `d1c58a52e52a417eb3e6144768c703b825320b14` | unavailable |
+| `semantic_role_alignment` | #569 | `c120d6e34251486a2113db275896159c57ac12dc` | unavailable |
+| `decipherment_harness` | #570 | `df87041024fe8217c494d69b79cfb018bd7b603e` | unavailable |
+
+The adapter registry is static; manifests cannot name Python modules, shell
+commands, entry points, or arbitrary plugins. A pinned dependency missing from
+the current checkout or with a different commit reference is reported, never
+simulated.
+
+## Run
+
+The built-in examples run offline with Python 3.12+ and the standard library. The optional graph adapter also uses jsonschema.
+
+```sh
+python3 -m tools.research_validation.runner \
+  --manifest tools/research_validation/examples/manifest.json \
+  --output /tmp/rvp-reference
+
+python3 -m tools.research_validation.runner \
+  --manifest tools/research_validation/examples/manifest.json \
+  --output /tmp/rvp-dry-run \
+  --dry-run
+
+python3 -m tools.research_validation.compare_results \
+  --reference /tmp/rvp-reference/result.json \
+  --candidate /tmp/rvp-reference/result.json
+```
+
+The synthetic manifest fixture is `examples/manifest.json` with its
+`synthetic_values.json` input. Its expected descriptive output is `n=5`,
+mean `3`, sample variance `2.5`, minimum `1`, and maximum `5`.
+Keep external evaluation materials in a separate local package. A completed execution does not establish independent reproduction.
+
+The runner writes `result.json`, `evidence.json`, and `report.md`. Deterministic
+outputs, SHA-256 inputs, and statuses are separated from timestamps, local
+platform, and timing metadata. Runtime is process-bounded;
+manifest, total input, and serialized output sizes are capped. Input paths are
+relative to the manifest and resolved inside its directory. Each input digest
+is checked both during preflight and immediately before decoding.
+`--dry-run` validates the manifest and inputs and confirms adapter registry pins
+without executing modules; `PINNED_NOT_EXECUTED` is not an availability result.
+
+## Statistical behavior
+
+`statistics.py` implements descriptive summaries (sample variance for `n>1`),
+empirical Monte Carlo p-values with the `(extreme+1)/(resamples+1)` correction
+and inclusive ties, one-sided and zero-centered two-sided alternatives,
+pooled Cohen's d for independent groups, seeded label-permutation comparisons
+(exchangeability under the null), seeded percentile bootstrap intervals for an
+iid mean, Bonferroni and Benjamini-Hochberg adjusted p-values, and sensitivity
+ranges. Empty/singleton/constant data are explicit; invalid values, nonfinite
+values, impossible sample counts, zero pooled variance, and overflow are
+rejected. These helpers do not imply causation or decipherment.
+
+## Reproduction versus confirmation
+
+The comparator requires equal input digests and exact module version/source
+pins. It applies only path-specific absolute tolerances present identically in
+both predeclared manifests; it never widens a tolerance. It reports numerical
+agreement separately from environment differences and always emits
+`scientific_confirmation: false`. Incomplete, exploratory, unavailable, or
+failed runs cannot qualify as successful reproduction.
+
+All generated claims remain `HYPOTHESIS`, no automated claim promotion is
+permitted, and human review is mandatory. Registration time ordering is
+self-declared, not authenticated. The external protocol does not contact or
+identify a tester.
+
+## Verification
+
+Run from the repository root using Python 3.12 or later.
+
+```sh
+python3 -m unittest discover -s tools/research_validation/tests
+python3 -m tools.research_validation.benchmark
+```
+
+For an optional integration check, use a temporary checkout with the four public
+tool directories from the exact commits above. Install the symbolic graph
+dependency in the test environment. Run
+`python3 -m tools.research_validation.integration_check`. It checks all four
+synthetic fixtures twice. The diagnostics adapter reads only the token list.
+The runner checks selected source and schema file digests against the public
+snapshots. These checks do not authenticate Git history or transitive dependencies.
+
+This candidate was reconstructed from edit history and repaired locally.
+It is a review draft. Use a fresh output directory for each run. Each adapter
+result has a separate size limit. The limits do not bound total report size or
+memory use. A report comparison checks supplied records, without establishing
+that either report was independently produced.
