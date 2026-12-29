@@ -115,3 +115,19 @@ It is a review draft. Use a fresh output directory for each run. Each adapter
 result has a separate size limit. The limits do not bound total report size or
 memory use. A report comparison checks supplied records, without establishing
 that either report was independently produced.
+
+## Offline review and optional numerical qualification
+
+Open dashboard.html in the run output directory. It is a read-only, script-free
+view of one run. Expand sections to inspect discrepancies and missing evidence.
+Treat it with the same access restrictions as result.json. Independent review
+and control outcomes require separate evidence.
+
+From the repository root run `python3 -m tools.research_validation.qualification`
+with NumPy and SciPy installed separately (tested with 2.4.6 and 1.17.1).
+These are optional development dependencies. The command checks sample summaries,
+linear quantiles, pooled effect sizes via Student's t, BH adjustment, rational
+Bonferroni references and resampling calculations. It exits on a mismatch using
+math.isclose with relative and absolute tolerances of 1e-12. Resampling replays
+the same Python draws with independent NumPy reductions. This checks arithmetic
+on fixed examples only. It does not validate the RNG or establish interval coverage.

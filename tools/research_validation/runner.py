@@ -16,6 +16,7 @@ import time
 from typing import Any
 
 from .adapters.registry import ADAPTERS, AdapterInputError, AdapterUnavailable, decode_dataset, verify_snapshot
+from .dashboard import render_dashboard
 from .evidence import build_evidence_report
 from .manifest import ManifestError, load_manifest
 from .report import render_markdown
@@ -322,6 +323,7 @@ def write_run(output_dir: Path, run_result: dict[str, Any]) -> None:
         json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
     (output_dir / "report.md").write_text(render_markdown(run_result, evidence), encoding="utf-8")
+    (output_dir / "dashboard.html").write_text(render_dashboard(run_result, evidence), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:
