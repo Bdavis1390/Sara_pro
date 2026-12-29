@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "hypotheses": [
+    {
+      "hypothesis_id": "SYNTHETIC-RATIO-001",
+      "target_feature": "Synthetic diagram station spacing",
+      "physical_quantity": "dimensionless ratio",
+      "units": "one",
+      "transform_normalization": "Divide each vertical station gap by the median gap; no rotation or nonlinear warp",
+      "tolerance": {
+        "value": "0.05",
+        "units": "absolute ratio difference",
+        "justification": "Synthetic example only; tolerance is declared before any measurement"
+      },
+      "planned_alternatives": [
+        "uniform-spacing null",
+        "predeclared geometric progression"
+      ],
+      "number_of_alternatives_tested": 2,
+      "null_distribution": {
+        "method": "permutation",
+        "description": "Shuffle station labels while preserving observed positions",
+        "sample_count": 1000
+      },
+      "multiple_comparison_correction": {
+        "method": "BENJAMINI_HOCHBERG",
+        "family_size": 2
+      },
+      "replication_rule": {
+        "minimum_independent_replicates": 2,
+        "independence_unit": "independently sourced diagram copy",
+        "pass_rule": "Both copies meet the predeclared tolerance under the same transform"
+      },
+      "failure_criterion": "Fail if either independent copy misses tolerance or corrected evidence is not distinguishable from the null",
+      "registered_at": "2026-01-01T00:00:00Z",
+      "first_measurement_at": null
+    }
+  ]
+}
