@@ -1,0 +1,11 @@
+{
+  "version": "1",
+  "nodes": [
+    {"id": "a", "type": "Glyph"},
+    {"id": "b", "type": "Glyph"},
+    {"id": "w", "type": "Witness"},
+    {"id": "t", "type": "Translation"},
+    {"id": "m", "type": "Measurement"}
+  ],
+  "edges": [{"from": "a", "to": "b", "type": "RESEMBLES"}]
+}
