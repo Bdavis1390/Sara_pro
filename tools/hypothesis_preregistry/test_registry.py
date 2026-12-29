@@ -72,18 +72,35 @@ class RegistryTests(unittest.TestCase):
                 self.reject()
                 self.hypothesis["tolerance"][key] = old
 
-    def test_alternative_count_and_correction_family_must_cover_tests(self):
+    def test_family_covers_plan_before_measurement(self):
         self.hypothesis["multiple_comparison_correction"]["family_size"] = 1
         self.reject()
 
+    def test_tested_alternatives_must_match_count(self):
         self.hypothesis["first_measurement_at"] = "2026-01-01T00:00:01Z"
         self.hypothesis["tested_alternatives"] = ["uniform-spacing null"]
+        self.hypothesis["number_of_alternatives_tested"] = 1
+        self.check_status("REGISTERED_BEFORE_MEASUREMENT")
+        for count in (0, 2, True):
+            with self.subTest(count=count):
+                self.hypothesis["number_of_alternatives_tested"] = count
+                self.reject()
+
+    def test_duplicate_tested_alternatives_after_normalization(self):
+        self.hypothesis["first_measurement_at"] = "2026-01-01T00:00:01Z"
+        self.hypothesis["tested_alternatives"] = ["uniform-spacing null", " UNIFORM-SPACING NULL "]
         self.hypothesis["number_of_alternatives_tested"] = 2
         self.reject()
 
-    def test_tested_alternatives_must_match_count(self):
-        self.hypothesis["tested_alternatives"] = ["uniform-spacing null"]
-        self.reject()
+    def test_exact_tolerance_boundaries(self):
+        for value in ("1e512", "1e-512", "9" * 512):
+            with self.subTest(value=value):
+                self.hypothesis["tolerance"]["value"] = value
+                self.check_status("REGISTERED_PENDING_MEASUREMENT")
+        for value in ("1e513", "1e-513", "9" * 513):
+            with self.subTest(value=value):
+                self.hypothesis["tolerance"]["value"] = value
+                self.reject()
 
     def test_unplanned_tested_alternative_is_exploratory(self):
         self.hypothesis["first_measurement_at"] = "2026-01-01T00:00:01Z"
