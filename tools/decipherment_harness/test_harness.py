@@ -44,6 +44,29 @@ class DeciphermentHarnessTests(unittest.TestCase):
         self.assertEqual(conditional_entropy_bits(["a", "b", "a", "b"]), 0.0)
         self.assertEqual(conditional_entropy_bits(["a", "a", "b"]), 1.0)
 
+    def test_conditional_entropy_matches_joint_minus_context(self):
+        # Use a separate entropy identity on non-circular pairs, including ties.
+        from collections import Counter
+        from itertools import product
+
+        def entropy(values):
+            n = len(values)
+            return math.log2(n) - sum(c * math.log2(c) for c in Counter(values).values()) / n
+
+        for length in range(2, 8):
+            for tokens in product(("a", "b"), repeat=length):
+                pairs = list(zip(tokens, tokens[1:]))
+                expected = entropy(pairs) - entropy(tokens[:-1])
+                self.assertAlmostEqual(conditional_entropy_bits(tokens), expected, msg=str(tokens))
+
+    def test_deterministic_cycle_preserves_wraparound_transition(self):
+        tokens = ["a", "b", "c"] * 4
+        successor = {"a": "b", "b": "c", "c": "a"}
+        for seed in (0, 1, 42):
+            sample = first_order_markov_surrogate(tokens, seed)
+            self.assertEqual(len(sample), len(tokens))
+            self.assertEqual(sample[1:], [successor[token] for token in sample[:-1]])
+
     def test_ngram_counts_and_repetitions(self):
         counts = ngram_counts(["a", "b", "a", "b"], 2)
         self.assertEqual(counts[("a", "b")], 2)
