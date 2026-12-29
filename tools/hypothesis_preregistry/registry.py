@@ -25,6 +25,8 @@ TIMESTAMP_PATTERN = re.compile(
 TOLERANCE_PATTERN = re.compile(FIELDS["tolerance"]["properties"]["value"]["pattern"])
 HYPOTHESIS_ID_PATTERN = re.compile(FIELDS["hypothesis_id"]["pattern"])
 CORRECTION_METHODS = FIELDS["multiple_comparison_correction"]["properties"]["method"]["enum"]
+MAX_TOLERANCE_DIGITS = 512
+MAX_TOLERANCE_EXPONENT = 512
 
 
 class RegistryError(ValueError):
@@ -83,7 +85,7 @@ def _validate_hypothesis(item: Any) -> str:
     if not HYPOTHESIS_ID_PATTERN.fullmatch(hypothesis_id):
         raise RegistryError("hypothesis_id has an invalid format")
 
-    for field in ("target_feature", "physical_quantity", "units",
+    for field in ("target_feature", "candidate_equation", "physical_quantity", "units",
                   "transform_normalization", "failure_criterion"):
         _text(hypothesis[field], field)
 
@@ -92,10 +94,17 @@ def _validate_hypothesis(item: Any) -> str:
     if not TOLERANCE_PATTERN.fullmatch(tolerance_value):
         raise RegistryError("tolerance.value must be a non-negative decimal string")
     try:
-        if not Decimal(tolerance_value).is_finite():
+        tolerance_decimal = Decimal(tolerance_value)
+        if not tolerance_decimal.is_finite():
             raise RegistryError("tolerance.value must be finite")
     except InvalidOperation as exc:
         raise RegistryError("tolerance.value must be a valid decimal") from exc
+    if (
+        len(tolerance_decimal.as_tuple().digits) > MAX_TOLERANCE_DIGITS
+        or abs(tolerance_decimal.as_tuple().exponent) > MAX_TOLERANCE_EXPONENT
+        or abs(tolerance_decimal.adjusted()) > MAX_TOLERANCE_EXPONENT
+    ):
+        raise RegistryError("tolerance.value exceeds supported decimal limits")
     _text(tolerance["units"], "tolerance.units")
     _text(tolerance["justification"], "tolerance.justification")
 
@@ -104,11 +113,26 @@ def _validate_hypothesis(item: Any) -> str:
         raise RegistryError("planned_alternatives must be a non-empty list")
     for alternative in alternatives:
         _text(alternative, "planned alternative")
-    tested_count = _positive_integer(
-        hypothesis["number_of_alternatives_tested"], "number_of_alternatives_tested"
-    )
-    if tested_count < len(alternatives):
-        raise RegistryError("tested alternative count cannot be below the planned alternatives")
+    if len({alternative.casefold().strip() for alternative in alternatives}) != len(alternatives):
+        raise RegistryError("planned alternatives must be unique")
+    tested_alternatives = hypothesis["tested_alternatives"]
+    if not isinstance(tested_alternatives, list):
+        raise RegistryError("tested_alternatives must be an array")
+    for alternative in tested_alternatives:
+        _text(alternative, "tested alternative")
+    normalized_planned = {alternative.casefold().strip() for alternative in alternatives}
+    normalized_tested = [alternative.casefold().strip() for alternative in tested_alternatives]
+    if len(set(normalized_tested)) != len(normalized_tested):
+        raise RegistryError("tested alternatives must be unique")
+    tested_count = hypothesis["number_of_alternatives_tested"]
+    if (
+        isinstance(tested_count, bool)
+        or not isinstance(tested_count, int)
+        or tested_count < 0
+    ):
+        raise RegistryError("number_of_alternatives_tested must be a non-negative integer")
+    if tested_count != len(tested_alternatives):
+        raise RegistryError("tested alternative count must match tested_alternatives")
 
     null_distribution = _object(hypothesis["null_distribution"], FIELDS["null_distribution"])
     for field in ("method", "description"):
@@ -119,11 +143,11 @@ def _validate_hypothesis(item: Any) -> str:
         hypothesis["multiple_comparison_correction"], FIELDS["multiple_comparison_correction"]
     )
     method = correction["method"]
-    if method not in CORRECTION_METHODS:
+    if not isinstance(method, str) or method not in CORRECTION_METHODS:
         raise RegistryError("unsupported multiple-comparison correction method")
     family_size = _positive_integer(correction["family_size"], "correction.family_size")
-    if family_size < tested_count:
-        raise RegistryError("correction family_size cannot be below alternatives tested")
+    if family_size < max(tested_count, len(alternatives)):
+        raise RegistryError("correction family_size cannot be below planned or tested alternatives")
     if method == "OTHER":
         _text(correction.get("other_method"), "correction.other_method")
     elif "other_method" in correction:
@@ -140,9 +164,11 @@ def _validate_hypothesis(item: Any) -> str:
     registered_at = _timestamp(hypothesis["registered_at"], "registered_at")
     first_measurement = hypothesis["first_measurement_at"]
     if first_measurement is None:
+        if tested_count:
+            raise RegistryError("tested alternatives require a first_measurement_at timestamp")
         return "REGISTERED_PENDING_MEASUREMENT"
     measured_at = _timestamp(first_measurement, "first_measurement_at")
-    if measured_at <= registered_at:
+    if measured_at <= registered_at or not set(normalized_tested).issubset(normalized_planned):
         return "EXPLORATORY_POST_HOC"
     return "REGISTERED_BEFORE_MEASUREMENT"
 

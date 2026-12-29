@@ -32,6 +32,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(SCHEMA["$schema"], "https://json-schema.org/draft/2020-12/schema")
         self.assertFalse(SCHEMA["additionalProperties"])
         self.assertEqual(SCHEMA["properties"]["schema_version"]["const"], "1.0")
+        required = set(SCHEMA["$defs"]["hypothesis"]["required"])
+        self.assertIn("candidate_equation", required)
+        self.assertIn("tested_alternatives", required)
 
     def test_example_stays_hypothesis_and_cannot_upgrade_claim(self):
         self.check_status("REGISTERED_PENDING_MEASUREMENT")
@@ -70,10 +73,41 @@ class RegistryTests(unittest.TestCase):
                 self.hypothesis["tolerance"][key] = old
 
     def test_alternative_count_and_correction_family_must_cover_tests(self):
-        for count in (1, 3, True):
-            with self.subTest(count=count):
-                self.hypothesis["number_of_alternatives_tested"] = count
-                self.reject()
+        self.hypothesis["multiple_comparison_correction"]["family_size"] = 1
+        self.reject()
+
+        self.hypothesis["first_measurement_at"] = "2026-01-01T00:00:01Z"
+        self.hypothesis["tested_alternatives"] = ["uniform-spacing null"]
+        self.hypothesis["number_of_alternatives_tested"] = 2
+        self.reject()
+
+    def test_tested_alternatives_must_match_count(self):
+        self.hypothesis["tested_alternatives"] = ["uniform-spacing null"]
+        self.reject()
+
+    def test_unplanned_tested_alternative_is_exploratory(self):
+        self.hypothesis["first_measurement_at"] = "2026-01-01T00:00:01Z"
+        self.hypothesis["tested_alternatives"] = [
+            "uniform-spacing null",
+            "predeclared geometric progression",
+            "post-hoc astronomical ratio",
+        ]
+        self.hypothesis["number_of_alternatives_tested"] = 3
+        self.hypothesis["multiple_comparison_correction"]["family_size"] = 3
+        self.check_status("EXPLORATORY_POST_HOC")
+
+    def test_duplicate_planned_alternatives_rejected(self):
+        self.hypothesis["planned_alternatives"].append("UNIFORM-SPACING NULL")
+        self.reject()
+
+    def test_tested_alternative_requires_measurement_timestamp(self):
+        self.hypothesis["tested_alternatives"] = ["uniform-spacing null"]
+        self.hypothesis["number_of_alternatives_tested"] = 1
+        self.reject()
+
+    def test_tolerance_exponent_limit(self):
+        self.hypothesis["tolerance"]["value"] = "1e999"
+        self.reject()
 
     def test_other_correction_requires_explanation(self):
         correction = self.hypothesis["multiple_comparison_correction"]

@@ -4,6 +4,7 @@
     {
       "hypothesis_id": "SYNTHETIC-RATIO-001",
       "target_feature": "Synthetic diagram station spacing",
+      "candidate_equation": "normalized_gap_1 / normalized_gap_2 = 1",
       "physical_quantity": "dimensionless ratio",
       "units": "one",
       "transform_normalization": "Divide each vertical station gap by the median gap; no rotation or nonlinear warp",
@@ -16,7 +17,8 @@
         "uniform-spacing null",
         "predeclared geometric progression"
       ],
-      "number_of_alternatives_tested": 2,
+      "tested_alternatives": [],
+      "number_of_alternatives_tested": 0,
       "null_distribution": {
         "method": "permutation",
         "description": "Shuffle station labels while preserving observed positions",

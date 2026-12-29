@@ -12,18 +12,21 @@ python3 -m unittest tools.hypothesis_preregistry.test_registry
 python3 tools/hypothesis_preregistry/validate.py tools/hypothesis_preregistry/example.json
 ```
 
-The registry schema requires a target feature, quantity and units,
-transform/normalization, justified tolerance, planned alternatives and tested
-count, null-distribution method and sample count, multiple-comparison method
-and family size, replication rule, failure criterion, and registration and
-first-measurement timestamps. Unknown fields and duplicate JSON keys fail
-closed. The family correction size must cover the reported number of
-alternatives tested.
+The registry schema requires a target feature, candidate equation, quantity
+and units, transform/normalization, justified tolerance, planned and tested
+alternatives, null-distribution method and sample count, multiple-comparison
+method and family size, replication rule, failure criterion, and registration
+and first-measurement timestamps. Unknown fields and duplicate JSON keys fail
+closed. The tested-alternative list must match its count, and the family
+correction size must cover both planned and tested alternatives. Tolerance
+inputs are limited to 512 decimal digits and an absolute exponent of 512.
 
 Use the Python validator for cross-field checks and unique IDs. Version 1
-requires the tested count to cover all planned alternatives even when the
-first measurement is pending. A correction method of OTHER requires a
-nonblank other_method and no other method accepts that field.
+allows zero tests while measurement is pending. Once measurements are logged,
+tested alternatives absent from the preregistered plan are classified
+exploratory. Planned and tested alternatives must be unique. A correction
+method of OTHER requires a nonblank other_method and no other method accepts
+that field.
 
 The report always sets `claim_state` to `HYPOTHESIS` and
 `claim_upgrade_allowed` to `false`. A null measurement timestamp yields

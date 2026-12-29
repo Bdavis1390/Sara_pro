@@ -28,7 +28,7 @@
     "timestamp": {
       "type": "string",
       "format": "date-time",
-      "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$"
     },
     "hypothesis": {
       "type": "object",
@@ -36,11 +36,13 @@
       "required": [
         "hypothesis_id",
         "target_feature",
+        "candidate_equation",
         "physical_quantity",
         "units",
         "transform_normalization",
         "tolerance",
         "planned_alternatives",
+        "tested_alternatives",
         "number_of_alternatives_tested",
         "null_distribution",
         "multiple_comparison_correction",
@@ -56,6 +58,9 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
         },
         "target_feature": {
+          "$ref": "#/$defs/nonEmpty"
+        },
+        "candidate_equation": {
           "$ref": "#/$defs/nonEmpty"
         },
         "physical_quantity": {
@@ -78,6 +83,7 @@
           "properties": {
             "value": {
               "type": "string",
+              "maxLength": 530,
               "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?$"
             },
             "units": {
@@ -95,9 +101,15 @@
             "$ref": "#/$defs/nonEmpty"
           }
         },
+        "tested_alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonEmpty"
+          }
+        },
         "number_of_alternatives_tested": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         "null_distribution": {
           "type": "object",
