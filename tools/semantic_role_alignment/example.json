@@ -1,0 +1,160 @@
+{
+  "schema_version": "1.0",
+  "passage_id": "SYNTHETIC-PASSAGE-001",
+  "source": {
+    "source_reference": "Synthetic source string; not a manuscript transcription",
+    "tokens": [
+      {"id": "s1", "text": "ra"},
+      {"id": "s2", "text": "lum"},
+      {"id": "s3", "text": "tek"},
+      {"id": "s4", "text": "sa"}
+    ],
+    "phrases": [
+      {"id": "sp-agent", "token_ids": ["s1"]},
+      {"id": "sp-action", "token_ids": ["s2"]},
+      {"id": "sp-patient", "token_ids": ["s3"]},
+      {"id": "sp-manner", "token_ids": ["s4"]}
+    ],
+    "semantic_roles": [
+      {"concept_id": "c-agent", "role": "AGENT", "source_phrase_ids": ["sp-agent"]},
+      {"concept_id": "c-action", "role": "ACTION", "source_phrase_ids": ["sp-action"]},
+      {"concept_id": "c-patient", "role": "PATIENT", "source_phrase_ids": ["sp-patient"]},
+      {"concept_id": "c-manner", "role": "MANNER", "source_phrase_ids": ["sp-manner"]}
+    ],
+    "manuscript_variants": [
+      {"id": "variant-a", "description": "Synthetic ordering A"},
+      {"id": "variant-b", "description": "Synthetic ordering B"}
+    ]
+  },
+  "translations": [
+    {
+      "translation_id": "reconstruction-a",
+      "kind": "RECONSTRUCTED",
+      "source_reference": "SYNTHETIC-RECONSTRUCTION-A",
+      "source_class": "SYNTHETIC",
+      "manuscript_variant_id": "variant-a",
+      "tokens": [
+        {"id": "ra1", "text": "maker"},
+        {"id": "ra2", "text": "sets"},
+        {"id": "ra3", "text": "bowl"},
+        {"id": "ra4", "text": "gently"}
+      ],
+      "phrases": [
+        {"id": "rap-agent", "token_ids": ["ra1"]},
+        {"id": "rap-action", "token_ids": ["ra2"]},
+        {"id": "rap-patient", "token_ids": ["ra3"]},
+        {"id": "rap-manner", "token_ids": ["ra4"]}
+      ],
+      "token_alignments": [
+        {"source_token_ids": ["s1"], "target_token_ids": ["ra1"], "alignment_type": "PARAPHRASTIC"},
+        {"source_token_ids": ["s2"], "target_token_ids": ["ra2"], "alignment_type": "DIRECT"},
+        {"source_token_ids": ["s3"], "target_token_ids": ["ra3"], "alignment_type": "PARAPHRASTIC"},
+        {"source_token_ids": ["s4"], "target_token_ids": ["ra4"], "alignment_type": "AMBIGUOUS"}
+      ],
+      "phrase_alignments": [
+        {"source_phrase_ids": ["sp-agent"], "target_phrase_ids": ["rap-agent"], "alignment_type": "PARAPHRASTIC"},
+        {"source_phrase_ids": ["sp-action"], "target_phrase_ids": ["rap-action"], "alignment_type": "DIRECT"},
+        {"source_phrase_ids": ["sp-patient"], "target_phrase_ids": ["rap-patient"], "alignment_type": "PARAPHRASTIC"},
+        {"source_phrase_ids": ["sp-manner"], "target_phrase_ids": ["rap-manner"], "alignment_type": "AMBIGUOUS"}
+      ],
+      "role_alignments": [
+        {
+          "source_concept_id": "c-agent",
+          "role": "AGENT",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["rap-agent"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        },
+        {
+          "source_concept_id": "c-action",
+          "role": "ACTION",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["rap-action"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        },
+        {
+          "source_concept_id": "c-patient",
+          "role": "PATIENT",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["rap-patient"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        },
+        {
+          "source_concept_id": "c-manner",
+          "role": "MANNER",
+          "status": "AMBIGUOUS",
+          "target_phrase_ids": ["rap-manner"],
+          "ambiguity_class": "LEXICAL_SENSE",
+          "manuscript_variant_dependency": {"status": "UNKNOWN", "variant_ids": []}
+        }
+      ]
+    },
+    {
+      "translation_id": "published-b",
+      "kind": "PUBLISHED",
+      "source_reference": "SYNTHETIC-PUBLICATION-B",
+      "source_class": "SYNTHETIC",
+      "manuscript_variant_id": "variant-b",
+      "tokens": [
+        {"id": "pb1", "text": "artisan"},
+        {"id": "pb2", "text": "places"},
+        {"id": "pb3", "text": "the"},
+        {"id": "pb4", "text": "vessel"}
+      ],
+      "phrases": [
+        {"id": "pbp-agent", "token_ids": ["pb1"]},
+        {"id": "pbp-action", "token_ids": ["pb2"]},
+        {"id": "pbp-patient", "token_ids": ["pb3", "pb4"]}
+      ],
+      "token_alignments": [
+        {"source_token_ids": ["s1"], "target_token_ids": ["pb1"], "alignment_type": "PARAPHRASTIC"},
+        {"source_token_ids": ["s2"], "target_token_ids": ["pb2"], "alignment_type": "PARAPHRASTIC"},
+        {"source_token_ids": ["s3"], "target_token_ids": ["pb3", "pb4"], "alignment_type": "SPLIT"},
+        {"source_token_ids": ["s4"], "target_token_ids": [], "alignment_type": "OMITTED"}
+      ],
+      "phrase_alignments": [
+        {"source_phrase_ids": ["sp-agent"], "target_phrase_ids": ["pbp-agent"], "alignment_type": "PARAPHRASTIC"},
+        {"source_phrase_ids": ["sp-action"], "target_phrase_ids": ["pbp-action"], "alignment_type": "PARAPHRASTIC"},
+        {"source_phrase_ids": ["sp-patient"], "target_phrase_ids": ["pbp-patient"], "alignment_type": "MERGED"},
+        {"source_phrase_ids": ["sp-manner"], "target_phrase_ids": [], "alignment_type": "OMITTED"}
+      ],
+      "role_alignments": [
+        {
+          "source_concept_id": "c-agent",
+          "role": "AGENT",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["pbp-agent"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        },
+        {
+          "source_concept_id": "c-action",
+          "role": "ACTION",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["pbp-action"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        },
+        {
+          "source_concept_id": "c-patient",
+          "role": "PATIENT",
+          "status": "SUPPLIED",
+          "target_phrase_ids": ["pbp-patient"],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "DEPENDENT", "variant_ids": ["variant-b"]}
+        },
+        {
+          "source_concept_id": "c-manner",
+          "role": "MANNER",
+          "status": "OMITTED",
+          "target_phrase_ids": [],
+          "ambiguity_class": null,
+          "manuscript_variant_dependency": {"status": "INDEPENDENT", "variant_ids": []}
+        }
+      ]
+    }
+  ]
+}

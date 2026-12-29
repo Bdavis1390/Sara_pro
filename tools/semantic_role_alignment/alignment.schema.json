@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldshepherd.example/schemas/semantic-role-alignment-v1.json",
+  "title": "Semantic Role Translation Alignment v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "passage_id", "source", "translations"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "passage_id": {"$ref": "#/$defs/id"},
+    "source": {"$ref": "#/$defs/source"},
+    "translations": {
+      "type": "array",
+      "minItems": 2,
+      "items": {"$ref": "#/$defs/translation"},
+      "allOf": [
+        {"contains": {"properties": {"kind": {"const": "RECONSTRUCTED"}}}},
+        {"contains": {"properties": {"kind": {"const": "PUBLISHED"}}}}
+      ]
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "role": {
+      "enum": [
+        "AGENT",
+        "ACTION",
+        "PATIENT",
+        "LOCATION",
+        "INSTRUMENT",
+        "MANNER",
+        "TEMPORAL_RELATION"
+      ]
+    },
+    "token": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "text": {"$ref": "#/$defs/text"}}
+    },
+    "phrase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "token_ids"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "token_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/id"}
+        }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "description": {"$ref": "#/$defs/text"}}
+    },
+    "sourceRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["concept_id", "role", "source_phrase_ids"],
+      "properties": {
+        "concept_id": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"},
+        "source_phrase_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/id"}
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_reference", "tokens", "phrases", "semantic_roles", "manuscript_variants"],
+      "properties": {
+        "source_reference": {"$ref": "#/$defs/text"},
+        "tokens": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/token"}},
+        "phrases": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/phrase"}},
+        "semantic_roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/sourceRole"}
+        },
+        "manuscript_variants": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/variant"}
+        }
+      }
+    },
+    "alignmentType": {
+      "enum": ["DIRECT", "PARAPHRASTIC", "SPLIT", "MERGED", "AMBIGUOUS", "OMITTED", "ADDED"]
+    },
+    "tokenAlignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_token_ids", "target_token_ids", "alignment_type"],
+      "properties": {
+        "source_token_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "target_token_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "alignment_type": {"$ref": "#/$defs/alignmentType"}
+      }
+    },
+    "phraseAlignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_phrase_ids", "target_phrase_ids", "alignment_type"],
+      "properties": {
+        "source_phrase_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "target_phrase_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "alignment_type": {"$ref": "#/$defs/alignmentType"}
+      }
+    },
+    "variantDependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "variant_ids"],
+      "properties": {
+        "status": {"enum": ["INDEPENDENT", "DEPENDENT", "UNKNOWN"]},
+        "variant_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "roleAlignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_concept_id",
+        "role",
+        "status",
+        "target_phrase_ids",
+        "ambiguity_class",
+        "manuscript_variant_dependency"
+      ],
+      "properties": {
+        "source_concept_id": {
+          "anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]
+        },
+        "role": {"$ref": "#/$defs/role"},
+        "status": {"enum": ["SUPPLIED", "OMITTED", "AMBIGUOUS", "ADDED"]},
+        "target_phrase_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "ambiguity_class": {
+          "anyOf": [
+            {
+              "enum": [
+                "LEXICAL_SENSE",
+                "ROLE_ASSIGNMENT",
+                "SEGMENTATION",
+                "MANUSCRIPT_VARIANT",
+                "SCOPE",
+                "OTHER"
+              ]
+            },
+            {"type": "null"}
+          ]
+        },
+        "manuscript_variant_dependency": {"$ref": "#/$defs/variantDependency"}
+      }
+    },
+    "translation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "translation_id",
+        "kind",
+        "source_reference",
+        "source_class",
+        "manuscript_variant_id",
+        "tokens",
+        "phrases",
+        "token_alignments",
+        "phrase_alignments",
+        "role_alignments"
+      ],
+      "properties": {
+        "translation_id": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["RECONSTRUCTED", "PUBLISHED"]},
+        "source_reference": {"$ref": "#/$defs/text"},
+        "source_class": {
+          "enum": [
+            "PRIMARY_WITNESS",
+            "EDITION",
+            "SECONDARY_TRANSLATION",
+            "MODERN_RECONSTRUCTION",
+            "SYNTHETIC",
+            "UNKNOWN"
+          ]
+        },
+        "manuscript_variant_id": {
+          "anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]
+        },
+        "tokens": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/token"}},
+        "phrases": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/phrase"}},
+        "token_alignments": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/tokenAlignment"}
+        },
+        "phrase_alignments": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/phraseAlignment"}
+        },
+        "role_alignments": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/roleAlignment"}
+        }
+      }
+    }
+  }
+}
