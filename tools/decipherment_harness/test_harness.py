@@ -143,6 +143,23 @@ class DeciphermentHarnessTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             validate_benchmark_manifest(record)
 
+    def test_session_blind_rejects_material_use(self):
+        for lexicon, editorial in ((True, False), (False, True), (True, True)):
+            with self.subTest(lexicon=lexicon, editorial=editorial):
+                record = copy.deepcopy(self.manifest)
+                record["contamination"].update(
+                    partial_lexicon_used=lexicon, editorial_material_used=editorial
+                )
+                with self.assertRaises(HarnessError):
+                    validate_benchmark_manifest(record)
+
+    def test_markov_batch_preserves_seeded_output(self):
+        tokens = "a b a c a d a b".split()
+        self.assertEqual(first_order_markov_surrogate(tokens, 9), "a b a d a c a b".split())
+        batch = generate_null_models(tokens, 3, 8)
+        for sample in batch[1::2]:
+            self.assertEqual(sample["tokens"], first_order_markov_surrogate(tokens, sample["seed"]))
+
     def test_editorial_dependency_requires_declared_material_use(self):
         record = copy.deepcopy(self.manifest)
         record["contamination"].update(

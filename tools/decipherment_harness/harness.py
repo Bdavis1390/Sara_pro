@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import accumulate
 import json
 import math
 from pathlib import Path
@@ -165,20 +166,31 @@ def first_order_markov_surrogate(tokens: Sequence[str], seed: int) -> list[str]:
         raise HarnessError("seed must be an integer")
     if not values:
         return []
+    return _sample_markov(len(values), seed, *_markov_tables(values))
+
+
+def _weighted_table(counts):
+    choices = sorted(counts)
+    return choices, list(accumulate(counts[token] for token in choices))
+
+
+def _markov_tables(values):
     transitions: dict[str, Counter[str]] = defaultdict(Counter)
     for current, following in zip(values, values[1:] + values[:1]):
         transitions[current][following] += 1
-    initial_counts = Counter(values)
-    initial_values = sorted(initial_counts)
+    initial = _weighted_table(Counter(values))
+    return initial, {key: _weighted_table(row) for key, row in transitions.items()}
+
+
+def _sample_markov(length, seed, initial, transitions):
     rng = random.Random(seed)
-    result = [rng.choices(initial_values, [initial_counts[token] for token in initial_values], k=1)[0]]
-    while len(result) < len(values):
-        current = result[-1]
-        following_counts = transitions[current]
-        choices = sorted(following_counts)
-        result.append(
-            rng.choices(choices, [following_counts[token] for token in choices], k=1)[0]
-        )
+    result = []
+    table = initial
+    for _ in range(length):
+        choices, weights = table
+        token = rng.choices(choices, cum_weights=weights, k=1)[0]
+        result.append(token)
+        table = transitions[token]
     return result
 
 
@@ -199,6 +211,7 @@ def generate_null_models(
     if len(values) * replicates * 2 > MAX_SURROGATE_WORK:
         raise HarnessError("requested surrogate work exceeds resource limit")
     result = []
+    tables = _markov_tables(values)
     for index in range(replicates):
         shuffle_seed = seed + index * 2
         markov_seed = shuffle_seed + 1
@@ -210,7 +223,7 @@ def generate_null_models(
         result.append({
             "model": "FIRST_ORDER_MARKOV_CIRCULAR",
             "seed": markov_seed,
-            "tokens": first_order_markov_surrogate(values, markov_seed),
+            "tokens": _sample_markov(len(values), markov_seed, *tables),
         })
     return result
 
@@ -274,7 +287,11 @@ def validate_contamination(metadata: Any) -> dict[str, Any]:
         raise HarnessError("contamination notes must be non-empty")
 
     consistency = {
-        "C0_SESSION_BLIND": exposure == "WITHHELD",
+        "C0_SESSION_BLIND": (
+            exposure == "WITHHELD"
+            and not metadata["partial_lexicon_used"]
+            and not metadata["editorial_material_used"]
+        ),
         "C1_PARTIAL_LEXICON": exposure == "WITHHELD" and metadata["partial_lexicon_used"],
         "C2_RETROSPECTIVE": exposure == "EXPOSED",
         "C3_EDITORIAL_DEPENDENT": metadata["editorial_material_used"],
