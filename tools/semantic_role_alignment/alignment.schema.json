@@ -145,7 +145,7 @@
         },
         "role": {"$ref": "#/$defs/role"},
         "status": {"enum": ["SUPPLIED", "OMITTED", "AMBIGUOUS", "ADDED"]},
-        "target_phrase_ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "target_phrase_ids": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
         "ambiguity_class": {
           "anyOf": [
             {
@@ -162,7 +162,24 @@
           ]
         },
         "manuscript_variant_dependency": {"$ref": "#/$defs/variantDependency"}
-      }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "OMITTED"}}},
+          "then": {"properties": {"target_phrase_ids": {"maxItems": 0}}},
+          "else": {"properties": {"target_phrase_ids": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "AMBIGUOUS"}}},
+          "then": {"properties": {"ambiguity_class": {"type": "string"}}},
+          "else": {"properties": {"ambiguity_class": {"type": "null"}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "ADDED"}}},
+          "then": {"properties": {"source_concept_id": {"type": "null"}}},
+          "else": {"properties": {"source_concept_id": {"$ref": "#/$defs/id"}}}
+        }
+      ]
     },
     "translation": {
       "type": "object",

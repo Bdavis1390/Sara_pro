@@ -19,6 +19,31 @@ class SemanticRoleAlignmentTests(unittest.TestCase):
         self.record = json.loads(Path(__file__).with_name("example.json").read_text())
         self.reconstructed, self.published = self.record["translations"]
 
+    def test_schema_role_status_matrix(self):
+        try:
+            from jsonschema import Draft202012Validator
+        except ImportError:
+            self.skipTest("Optional jsonschema dependency unavailable")
+        Draft202012Validator.check_schema(SCHEMA)
+        Draft202012Validator(SCHEMA).validate(self.record)
+        validator = Draft202012Validator({
+            "$defs": SCHEMA["$defs"], "$ref": "#/$defs/roleAlignment"
+        })
+        role = self.reconstructed["role_alignments"][0].copy()
+        for status in ("SUPPLIED", "OMITTED", "ADDED", "AMBIGUOUS"):
+            for targets in ([], ["p1"], ["p1", "p1"]):
+                for source in (None, "c1"):
+                    for ambiguity in (None, "OTHER"):
+                        role.update(status=status, target_phrase_ids=targets,
+                                    source_concept_id=source, ambiguity_class=ambiguity)
+                        expected = (
+                            len(targets) == (0 if status == "OMITTED" else 1)
+                            and (source is None) == (status == "ADDED")
+                            and (ambiguity is not None) == (status == "AMBIGUOUS")
+                        )
+                        with self.subTest(role=dict(role)):
+                            self.assertEqual(validator.is_valid(role), expected)
+
     def reject(self):
         with self.assertRaises(AlignmentError):
             validate_alignment(self.record)
