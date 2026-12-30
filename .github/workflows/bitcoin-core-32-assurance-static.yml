@@ -1,0 +1,54 @@
+name: Bitcoin Core 32 Assurance Static Gate
+
+on:
+  pull_request:
+    paths:
+      - 'external_anchor_pilots/bitcoin_core_32_assurance_benchmark.md'
+      - 'external_anchor_pilots/bitcoin_core_32_psbt_probe.py'
+      - 'scripts/run_bitcoin_core_32_psbt_probe.sh'
+      - 'tests/test_bitcoin_core_32_psbt_probe.py'
+      - '.github/workflows/bitcoin-core-32-assurance-static.yml'
+      - '.github/workflows/bitcoin-core-32-assurance-execution.yml'
+  push:
+    branches:
+      - 'worldshepherd/bitcoin-core-32-assurance'
+    paths:
+      - 'external_anchor_pilots/bitcoin_core_32_assurance_benchmark.md'
+      - 'external_anchor_pilots/bitcoin_core_32_psbt_probe.py'
+      - 'scripts/run_bitcoin_core_32_psbt_probe.sh'
+      - 'tests/test_bitcoin_core_32_psbt_probe.py'
+      - '.github/workflows/bitcoin-core-32-assurance-static.yml'
+      - '.github/workflows/bitcoin-core-32-assurance-execution.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  static-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Compile probe
+        run: python -m py_compile external_anchor_pilots/bitcoin_core_32_psbt_probe.py
+      - name: Test probe helpers, upstream pin, and claim boundary
+        run: python -m unittest -v tests/test_bitcoin_core_32_psbt_probe.py
+      - name: Parse shell runner
+        run: bash -n scripts/run_bitcoin_core_32_psbt_probe.sh
+      - name: Reject merge-conflict markers
+        run: |
+          set -euo pipefail
+          ! grep -R -n -E '^(<<<<<<< |>>>>>>> )' \
+            external_anchor_pilots/bitcoin_core_32_assurance_benchmark.md \
+            external_anchor_pilots/bitcoin_core_32_psbt_probe.py \
+            scripts/run_bitcoin_core_32_psbt_probe.sh \
+            tests/test_bitcoin_core_32_psbt_probe.py \
+            .github/workflows/bitcoin-core-32-assurance-static.yml \
+            .github/workflows/bitcoin-core-32-assurance-execution.yml
+      - name: Whitespace check
+        run: git diff --check origin/main...HEAD
