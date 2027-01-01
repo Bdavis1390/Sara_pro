@@ -8,8 +8,10 @@ The pipeline is an offline standard-library package with five boundaries:
    Each module runs in a separately timed child process. The manifest cannot
    supply executable code or commands.
 3. `adapters/registry.py` pins adapters to public PR commit identifiers. The
-   four upstream implementations are absent from current `main`; adapters
-   report `UNAVAILABLE` until the pinned code is present. `builtin.descriptive`
+   `symbolic_graph` is present on current `main` from merged PR #567;
+   `hypothesis_preregistry`, `semantic_role_alignment`, and
+   `decipherment_harness` remain pending their source PRs. Missing adapters
+   report `UNAVAILABLE`; they are never simulated. `builtin.descriptive`
    provides the currently runnable synthetic contract fixture.
 4. `evidence.py` keeps outputs, failures, missing provenance, and uncertainty
    visible. It does not decide whether an observation supports a hypothesis.
@@ -25,9 +27,9 @@ The public runner accepts `PUBLIC_SYNTHETIC` manifests only.
 | Adapter | Pinned source | Required contract |
 |---|---|---|
 | symbolic graph | PR #567 / `51b523dffad39df8c55a7d81a5abae50f939c20a` | `validate_graph(data)` |
-| preregistration | PR #568 / `d1c58a52e52a417eb3e6144768c703b825320b14` | `validate_registry(data)` |
-| semantic alignment | PR #569 / `c120d6e34251486a2113db275896159c57ac12dc` | `validate_alignment(data)` |
-| corpus diagnostics | PR #570 / `df87041024fe8217c494d69b79cfb018bd7b603e` | `analyze_tokens(tokens, **parameters)` |
+| preregistration | PR #568 / `5a497e14f94614fddc450792307ffa3ae7a4a257` | `validate_registry(data)` |
+| semantic alignment | PR #569 / `8be3025ae101807d4b20d75dcfe985e99db4badb` | `validate_alignment(data)` |
+| corpus diagnostics | PR #570 / `4ee473d5bbdd36c0a65dd4f2d45d99255ebe76ec` | `analyze_tokens(tokens, **parameters)` |
 
 These are interfaces, not proof of integrated operation. Full end-to-end
 contract tests for each adapter become runnable only after the exact source
