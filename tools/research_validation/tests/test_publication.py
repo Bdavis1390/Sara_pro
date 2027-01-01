@@ -31,7 +31,7 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(result["deterministic_result"], run["assessment"])
             self.assertEqual(evidence["assessment"], run["assessment"])
             self.assertEqual(evidence["execution_status"], "COMPLETE")
-            self.assertEqual(evidence["evidence_status"], "COMPLETE")
+            self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
 
     def test_within_tolerance_persists_and_validates(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -52,7 +52,7 @@ class PublicationTests(unittest.TestCase):
                 result["expected_output_results"][0]["status"],
                 "WITHIN_DECLARED_TOLERANCE",
             )
-            self.assertEqual(evidence["evidence_status"], "COMPLETE")
+            self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
 
     def test_missing_duplicate_extra_and_wrong_pair_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -167,6 +167,54 @@ class PublicationTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     write_run(target, run)
             self.assertFalse(target.exists())
+
+    def test_existing_destination_first_rename_failure_preserves_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            run = run_manifest(EXAMPLE)
+            target = root / "existing"
+            write_run(target, run)
+            marker = target / "previous-marker"
+            marker.write_text("previous completed output", encoding="utf-8")
+            with patch(
+                "tools.research_validation.runner.os.replace",
+                side_effect=OSError("first rename failed"),
+            ):
+                with self.assertRaises(OSError):
+                    write_run(target, run)
+            self.assertTrue(marker.exists())
+            self.assertEqual(marker.read_text(encoding="utf-8"), "previous completed output")
+            self.assertFalse(list(root.glob(".existing.staging-*")))
+            self.assertFalse(list(root.glob(".existing.backup-*")))
+
+    def test_existing_destination_second_rename_failure_rolls_back_and_cleans(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            run = run_manifest(EXAMPLE)
+            target = root / "existing"
+            write_run(target, run)
+            marker = target / "previous-marker"
+            marker.write_text("previous completed output", encoding="utf-8")
+            real_replace = __import__("os").replace
+            calls = 0
+
+            def fail_second_replace(source, destination):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("second rename failed")
+                return real_replace(source, destination)
+
+            with patch(
+                "tools.research_validation.runner.os.replace",
+                side_effect=fail_second_replace,
+            ):
+                with self.assertRaises(OSError):
+                    write_run(target, run)
+            self.assertTrue(marker.exists())
+            self.assertEqual(marker.read_text(encoding="utf-8"), "previous completed output")
+            self.assertFalse(list(root.glob(".existing.staging-*")))
+            self.assertFalse(list(root.glob(".existing.backup-*")))
 
     def test_incomplete_evidence_remains_incomplete_after_successful_execution(self):
         from tools.research_validation.tests.helpers import example_manifest, write_manifest

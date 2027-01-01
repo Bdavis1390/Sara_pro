@@ -146,7 +146,7 @@ def _permutation(payloads: list[Any], parameters: dict[str, Any], seed: int | No
         "observations": {
             "comparison_id": {
                 "status": "DESCRIPTIVE",
-                "effective_value": parameters["comparison_id"],
+                "effective_value": None,
             },
             "permutations": {
                 "status": "APPLIED",

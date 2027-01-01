@@ -8,6 +8,31 @@ import tempfile
 
 
 class EvidenceTests(unittest.TestCase):
+    def permutation_run(self):
+        data = example_manifest()
+        data["analysis_modules"][0].update({
+            "id": "builtin.permutation_test",
+            "version": "1.0.0",
+            "source_ref": "1.0.0",
+            "parameters": {"comparison_id": "comparison-1", "alternative": "two-sided", "permutations": 500},
+            "random_seed": 11,
+        })
+        data["statistical_plan"] = {
+            "comparisons_planned": 1, "tests": ["comparison-1"], "numeric_tolerances": {},
+        }
+        data["expected_outputs"][0]["module_id"] = "builtin.permutation_test"
+        data["expected_outputs"][0]["expected"] = {"comparison_id": "comparison-1"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = write_manifest(root, data)
+            import hashlib
+            import json
+            input_path = root / "synthetic_values.json"
+            input_path.write_text(json.dumps({"group_a": [1, 2, 3], "group_b": [4, 5, 6]}), encoding="utf-8")
+            data["datasets"][0]["files"][0]["sha256"] = hashlib.sha256(input_path.read_bytes()).hexdigest()
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            return run_manifest(manifest)
+
     def test_passed_run_stays_hypothesis_and_requires_human_review(self):
         result = build_evidence_report(run_manifest(EXAMPLE))
         self.assertEqual(result["execution_status"], "COMPLETE")
@@ -55,14 +80,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn({"item": "dataset_provenance:synthetic-values", "status": "FAILED"},
                       evidence["missing_evidence"])
 
-    def test_declared_but_unconsumed_seed_is_not_reported_as_effective(self):
+    def test_declared_but_unobserved_seed_is_not_inferred_as_unused(self):
         result = build_evidence_report(run_manifest(EXAMPLE))
         config = result["execution_configuration"]["analysis_modules"][0]
         self.assertEqual(config["declared_random_seed"], 7)
         self.assertIsNone(config["effective_random_seed"])
-        self.assertEqual(config["random_seed_status"], "UNUSED")
+        self.assertEqual(config["random_seed_status"], "UNKNOWN")
         self.assertEqual(config["effective_parameters"], {})
-        self.assertEqual(result["evidence_status"], "COMPLETE")
+        self.assertEqual(result["evidence_status"], "INCOMPLETE")
 
     def test_supported_settings_are_applied_with_a_verified_run_receipt(self):
         data = example_manifest()
@@ -97,6 +122,55 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(config["effective_random_seed"], 11)
         self.assertEqual(evidence["evidence_status"], "COMPLETE")
+
+    def test_required_unknown_observation_keeps_evidence_incomplete(self):
+        result = self.permutation_run()
+        observations = result["modules"][0]["receipt"]["setting_observations"]
+        observations["permutations"] = {"status": "UNKNOWN", "effective_value": None}
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
+        self.assertEqual(config["effective_parameters"], {"alternative": "two-sided"})
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn({"item": "module:builtin.permutation_test:parameters", "status": "UNKNOWN"},
+                      evidence["missing_evidence"])
+
+    def test_mixed_missing_observations_cannot_aggregate_applied(self):
+        result = self.permutation_run()
+        del result["modules"][0]["receipt"]["setting_observations"]["permutations"]
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
+        self.assertEqual(config["effective_parameters"], {"alternative": "two-sided"})
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+
+    def test_explicit_discard_is_distinct_from_unobserved_setting(self):
+        result = self.permutation_run()
+        observations = result["modules"][0]["receipt"]["setting_observations"]
+        observations["permutations"] = {"status": "UNUSED", "effective_value": None}
+        explicit = build_evidence_report(result)
+        self.assertEqual(explicit["execution_configuration"]["analysis_modules"][0]["parameters_status"], "UNKNOWN")
+
+        del result["modules"][0]["receipt"]
+        result["modules"][0]["receipt_status"] = "MISSING_RECEIPT"
+        unobserved = build_evidence_report(result)
+        self.assertEqual(unobserved["execution_configuration"]["analysis_modules"][0]["parameters_status"], "UNKNOWN")
+
+    def test_worker_failure_and_timeout_preserve_no_applied_credit(self):
+        for outcome in ("FAIL", "INTERRUPTED"):
+            result = self.permutation_run()
+            result["modules"][0]["status"] = outcome
+            result["modules"][0]["result"] = None
+            receipt = result["modules"][0]["receipt"]
+            for name in receipt["setting_observations"]:
+                receipt["setting_observations"][name] = {"status": "NOT_EXECUTED", "effective_value": None}
+            evidence = build_evidence_report(result)
+            config = evidence["execution_configuration"]["analysis_modules"][0]
+            self.assertEqual(config["parameters_status"], "NOT_EXECUTED")
+            self.assertEqual(config["random_seed_status"], "NOT_EXECUTED")
+            self.assertEqual(config["effective_parameters"], {})
+            self.assertIsNone(config["effective_random_seed"])
+            self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
 
     def test_missing_receipt_keeps_supported_settings_unknown(self):
         data = example_manifest()

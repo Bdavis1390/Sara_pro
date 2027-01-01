@@ -105,11 +105,12 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         succeeded = execution.get("status") == "PASS" and execution.get("result") is not None
         receipt = execution.get("receipt")
         observations = receipt.get("setting_observations", {}) if isinstance(receipt, dict) else {}
+        verified_receipt = execution.get("receipt_status") == "VERIFIED_CONSUMPTION"
         if not module["parameters"]:
             parameters_status = "NOT_DECLARED"
         elif not succeeded:
             parameters_status = "NOT_EXECUTED"
-        elif isinstance(receipt, dict):
+        elif verified_receipt and isinstance(receipt, dict):
             parameter_observations = [
                 observations[name]
                 for name in module["parameters"]
@@ -117,30 +118,29 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
             ]
             if any(obs.get("status") == "UNKNOWN" for obs in parameter_observations):
                 parameters_status = "UNKNOWN"
-            elif parameter_observations and all(
-                obs.get("status") in {"APPLIED", "DESCRIPTIVE", "UNUSED"}
-                for obs in parameter_observations
-            ):
+            elif any(obs.get("status") in {"NOT_EXECUTED", "NOT_DECLARED"} for obs in parameter_observations):
+                parameters_status = "UNKNOWN"
+            elif len(parameter_observations) != len(module["parameters"]):
+                parameters_status = "UNKNOWN"
+            elif all(obs.get("status") in {"APPLIED", "DESCRIPTIVE"} for obs in parameter_observations):
                 parameters_status = "APPLIED"
+            elif all(obs.get("status") == "UNUSED" for obs in parameter_observations):
+                parameters_status = "UNUSED"
+            elif any(obs.get("status") == "UNUSED" for obs in parameter_observations):
+                parameters_status = "UNKNOWN"
             else:
                 parameters_status = "UNKNOWN"
-        elif spec is not None and spec.consumes_parameters:
-            # Capability metadata is not evidence of per-run consumption.
-            parameters_status = "UNKNOWN"
         else:
-            parameters_status = "UNUSED"
+            parameters_status = "UNKNOWN"
 
         if module["random_seed"] is None:
             seed_status = "NOT_DECLARED"
         elif not succeeded:
             seed_status = "NOT_EXECUTED"
-        elif isinstance(receipt, dict) and "seed" in observations:
+        elif verified_receipt and isinstance(receipt, dict) and "seed" in observations:
             seed_status = observations["seed"].get("status", "UNKNOWN")
-        elif spec is not None and spec.consumes_random_seed:
-            # Forwarding a seed does not prove that the adapter used randomness.
-            seed_status = "UNKNOWN"
         else:
-            seed_status = "UNUSED"
+            seed_status = "UNKNOWN"
 
         if parameters_status == "UNKNOWN":
             missing.append({

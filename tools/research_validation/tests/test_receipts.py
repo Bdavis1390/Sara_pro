@@ -29,7 +29,7 @@ class ReceiptTests(unittest.TestCase):
         self.worker = {
             "status": "PASS",
             "observations": {
-                "comparison_id": {"status": "DESCRIPTIVE", "effective_value": "comparison-1"},
+                "comparison_id": {"status": "DESCRIPTIVE", "effective_value": None},
                 "permutations": {"status": "APPLIED", "effective_value": 500},
                 "alternative": {"status": "APPLIED", "effective_value": "two-sided"},
                 "seed": {"status": "APPLIED", "effective_value": 11},
@@ -104,6 +104,84 @@ class ReceiptTests(unittest.TestCase):
             for observation in accepted["setting_observations"].values():
                 self.assertEqual(observation["status"], "NOT_EXECUTED")
             self.assertIsNone(error)
+
+    def test_declared_parameter_observation_removed(self):
+        receipt = create_receipt(self.pending, self.worker)
+        del receipt["setting_observations"]["permutations"]
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("missing required", error)
+
+    def test_declared_seed_observation_removed(self):
+        receipt = create_receipt(self.pending, self.worker)
+        del receipt["setting_observations"]["seed"]
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("missing required", error)
+
+    def test_all_observations_removed(self):
+        receipt = create_receipt(self.pending, self.worker)
+        receipt["setting_observations"] = {}
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("missing required", error)
+
+    def test_undeclared_observation_injected(self):
+        receipt = create_receipt(self.pending, self.worker)
+        receipt["setting_observations"]["extra"] = {"status": "APPLIED", "effective_value": 1}
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("undeclared", error)
+
+    def test_not_declared_rejected_for_declared_setting(self):
+        receipt = create_receipt(self.pending, self.worker)
+        receipt["setting_observations"]["permutations"] = {
+            "status": "NOT_DECLARED",
+            "effective_value": None,
+        }
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("declared setting", error)
+
+    def test_applied_requires_exact_consistent_effective_value(self):
+        for name, bad_value in (("permutations", 499), ("alternative", "bad"), ("seed", 12)):
+            with self.subTest(name=name):
+                receipt = create_receipt(self.pending, self.worker)
+                receipt["setting_observations"][name] = {
+                    "status": "APPLIED",
+                    "effective_value": bad_value,
+                }
+                status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+                self.assertEqual(status, "MALFORMED_RECEIPT")
+                self.assertIsNone(accepted)
+                self.assertIn("effective value", error)
+
+    def test_non_applied_status_must_not_carry_effective_value(self):
+        receipt = create_receipt(self.pending, self.worker)
+        receipt["setting_observations"]["permutations"]["status"] = "UNKNOWN"
+        receipt["setting_observations"]["permutations"]["effective_value"] = 500
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("effective value", error)
+
+    def test_partial_failure_observations_are_not_applied_credit(self):
+        for outcome in ("FAIL", "INTERRUPTED"):
+            receipt = create_receipt(self.pending, {
+                "status": outcome,
+                "observations": self.worker["observations"],
+            })
+            status, accepted, error = validate_receipts([receipt], self.pending, outcome)
+            self.assertEqual(status, "VERIFIED_CONSUMPTION")
+            self.assertTrue(all(
+                observation["status"] == "NOT_EXECUTED"
+                for observation in accepted["setting_observations"].values()
+            ))
 
     def test_outcome_conflict_is_rejected(self):
         receipt = create_receipt(self.pending, self.worker)

@@ -31,6 +31,16 @@ class ArtifactPublishError(RuntimeError):
     """A persisted run projection failed an invariant before publication."""
 
 
+def _typed_equal(left: Any, right: Any) -> bool:
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(_typed_equal(left[key], right[key]) for key in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(_typed_equal(a, b) for a, b in zip(left, right))
+    return left == right
+
+
 def _compare_expected(expected: Any, observed: Any, path: str, tolerances: dict[str, float],
                       differences: list[dict[str, Any]]) -> tuple[bool, bool]:
     """Compare declared output fields; return (matches, used_tolerance)."""
@@ -149,8 +159,15 @@ def _execute_one(
             process.terminate()
             process.join()
         result_queue.close()
+        pending = {"run_id": run_id, "attempt_id": attempt_id, "module": module}
+        worker_outcome = {"status": "INTERRUPTED", "observations": not_executed_observations(module)}
+        receipt = create_receipt(pending, worker_outcome)
+        receipt_status, accepted, receipt_error = validate_receipts([receipt], pending, "INTERRUPTED")
         return {**base, "status": "INTERRUPTED", "error": "runner interrupted by operator",
-                "_elapsed_seconds": time.monotonic() - started}
+                "_elapsed_seconds": time.monotonic() - started,
+                "run_id": run_id, "attempt_id": attempt_id,
+                "receipt_status": receipt_status, "receipt": accepted,
+                "receipt_error": receipt_error}
     elapsed = time.monotonic() - started
     if process.is_alive():
         process.terminate()
@@ -179,8 +196,8 @@ def _execute_one(
                 record.update(status="FAIL", error="module output exceeds declared byte limit")
             else:
                 parsed_result = json.loads(worker_result["result_json"])
-                if parsed_result is None:
-                    record.update(status="FAIL", error="adapter returned JSON null instead of a result object")
+                if not isinstance(parsed_result, dict):
+                    record.update(status="FAIL", error="adapter returned malformed output instead of a result object")
                 else:
                     record["result"] = parsed_result
         except (UnicodeEncodeError, json.JSONDecodeError) as exc:
@@ -427,11 +444,11 @@ def validate_persisted_projections(
 
     if result["run_id"] != expected_run_id or evidence["run_id"] != expected_run_id:
         raise ArtifactPublishError("persisted projections have mismatched run identities")
-    if result["assessment"] != expected_assessment:
+    if not _typed_equal(result["assessment"], expected_assessment):
         raise ArtifactPublishError("result.json assessment differs from the parent snapshot")
-    if result["deterministic_result"] != expected_assessment:
+    if not _typed_equal(result["deterministic_result"], expected_assessment):
         raise ArtifactPublishError("result.deterministic_result differs from the parent snapshot")
-    if evidence["assessment"] != expected_assessment:
+    if not _typed_equal(evidence["assessment"], expected_assessment):
         raise ArtifactPublishError("evidence.json assessment differs from the parent snapshot")
     if not (
         result["overall_status"]
@@ -443,24 +460,64 @@ def validate_persisted_projections(
         raise ArtifactPublishError("result.json expected_output_results must be an array")
     if not isinstance(evidence["expected_output_results"], list):
         raise ArtifactPublishError("evidence.json expected_output_results must be an array")
-    if result["expected_output_results"] != evidence["expected_output_results"]:
+    if not _typed_equal(result["expected_output_results"], evidence["expected_output_results"]):
         raise ArtifactPublishError("persisted expected-output projections disagree")
-    if result["assessment"].get("expected_output_results") != result["expected_output_results"]:
+    assessment_output_rows = result["assessment"].get("expected_output_results")
+    if not isinstance(assessment_output_rows, list):
+        raise ArtifactPublishError("assessment expected-output projection is missing")
+    if not _typed_equal(assessment_output_rows, result["expected_output_results"]):
         raise ArtifactPublishError("result assessment expected-output rows disagree")
+    if not _typed_equal(assessment_output_rows, evidence["expected_output_results"]):
+        raise ArtifactPublishError("evidence assessment expected-output rows disagree")
+    declared_pairs = [
+        (row.get("output_id"), row.get("module_id"))
+        for row in assessment_output_rows
+        if isinstance(row, dict)
+    ]
+    if len(declared_pairs) != len(assessment_output_rows) or len(set(declared_pairs)) != len(declared_pairs):
+        raise ArtifactPublishError("assessment expected-output rows lack exact unique pairing")
+    for rows_name, rows in (
+        ("result.json", result["expected_output_results"]),
+        ("evidence.json", evidence["expected_output_results"]),
+    ):
+        if len(rows) != len(declared_pairs):
+            raise ArtifactPublishError(f"{rows_name} expected-output projection has wrong cardinality")
+        projected_pairs = [
+            (row.get("output_id"), row.get("module_id"))
+            for row in rows
+            if isinstance(row, dict)
+        ]
+        if len(projected_pairs) != len(rows) or set(projected_pairs) != set(declared_pairs):
+            raise ArtifactPublishError(f"{rows_name} expected-output projection has wrong pairing")
     if not isinstance(result["modules"], list) or not isinstance(evidence["module_results"], list):
         raise ArtifactPublishError("persisted module projections have invalid cardinality")
     normalized_result_modules = json.loads(json.dumps(result["modules"], sort_keys=True, allow_nan=False))
     for module_row in normalized_result_modules:
         for field in ("run_id", "attempt_id", "receipt_status", "receipt", "receipt_error"):
             module_row.pop(field, None)
-    if result["assessment"].get("modules") != normalized_result_modules:
+    if not _typed_equal(result["assessment"].get("modules"), normalized_result_modules):
         raise ArtifactPublishError("result assessment modules disagree with result module rows")
+    assessment_modules = result["assessment"].get("modules")
+    if not isinstance(assessment_modules, list):
+        raise ArtifactPublishError("assessment module projection is missing")
+    if len(evidence["module_results"]) != len(assessment_modules):
+        raise ArtifactPublishError("evidence module projection has wrong cardinality")
+    assessment_module_ids = [row.get("module_id") for row in assessment_modules if isinstance(row, dict)]
+    evidence_module_ids = [row.get("module_id") for row in evidence["module_results"] if isinstance(row, dict)]
+    if len(assessment_module_ids) != len(assessment_modules) or evidence_module_ids != assessment_module_ids:
+        raise ArtifactPublishError("evidence module projection differs from the frozen assessment")
     if evidence["evidence_status"] not in {"COMPLETE", "INCOMPLETE"}:
         raise ArtifactPublishError("evidence_status is not typed")
     return result, evidence
 
 
 def write_run(output_dir: Path, run_result: dict[str, Any]) -> None:
+    """Publish staged projections; replacement is rollback-based, not crash-atomic.
+
+    The existing-directory path uses two renames (directory to backup, staging to
+    destination). A process crash between them can leave the old output only at
+    the backup path, so this implementation does not claim crash-atomic replacement.
+    """
     output_dir = output_dir.resolve()
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.staging-", dir=output_dir.parent))
@@ -488,9 +545,17 @@ def write_run(output_dir: Path, run_result: dict[str, Any]) -> None:
             try:
                 os.replace(staging, output_dir)
             except Exception:
-                os.replace(backup, output_dir)
+                try:
+                    os.replace(backup, output_dir)
+                except Exception as rollback_exc:
+                    raise ArtifactPublishError(
+                        f"replacement failed and rollback could not restore the previous output: {rollback_exc}"
+                    ) from rollback_exc
                 raise
-            shutil.rmtree(backup)
+            try:
+                shutil.rmtree(backup)
+            except Exception as exc:
+                raise ArtifactPublishError(f"replacement succeeded but backup cleanup failed: {exc}") from exc
         else:
             os.replace(staging, output_dir)
     except Exception:

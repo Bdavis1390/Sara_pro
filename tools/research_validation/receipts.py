@@ -38,7 +38,11 @@ def create_receipt(
 ) -> dict[str, Any]:
     """Construct a parent-owned receipt; workers supply only observations."""
     module = pending_dispatch["module"]
-    observations = deepcopy(worker_outcome.get("observations", {}))
+    observations = (
+        not_executed_observations(module)
+        if worker_outcome["status"] != "PASS"
+        else deepcopy(worker_outcome.get("observations", {}))
+    )
     return {
         "schema_version": RECEIPT_SCHEMA_VERSION,
         "run_id": pending_dispatch["run_id"],
@@ -92,10 +96,20 @@ def validate_receipts(
     observations = receipt.get("setting_observations")
     if not isinstance(observations, dict):
         return "MALFORMED_RECEIPT", None, "setting_observations must be an object"
+    expected_observation_keys = set(module.get("parameters", {}))
+    if module.get("random_seed") is not None:
+        expected_observation_keys.add("seed")
+    if set(observations) != expected_observation_keys:
+        missing = sorted(expected_observation_keys - set(observations))
+        undeclared = sorted(set(observations) - expected_observation_keys)
+        if undeclared:
+            return "MALFORMED_RECEIPT", None, "undeclared setting observation keys"
+        return "MALFORMED_RECEIPT", None, "missing required setting observation keys: " + ",".join(missing)
     for name, observation in observations.items():
         if not isinstance(name, str) or not isinstance(observation, dict):
             return "MALFORMED_RECEIPT", None, "malformed setting observation"
-        if observation.get("status") not in {
+        status = observation.get("status")
+        if status not in {
             "APPLIED",
             "UNKNOWN",
             "NOT_DECLARED",
@@ -106,7 +120,29 @@ def validate_receipts(
             return "MALFORMED_RECEIPT", None, "unsupported setting observation status"
         if "effective_value" not in observation:
             return "MALFORMED_RECEIPT", None, "setting observation lacks effective_value"
+        if name in module.get("parameters", {}):
+            if status == "NOT_DECLARED":
+                return "MALFORMED_RECEIPT", None, "declared setting cannot use NOT_DECLARED"
+            declared_value = module["parameters"][name]
+            if status == "APPLIED":
+                if type(observation["effective_value"]) is not type(declared_value) or observation["effective_value"] != declared_value:
+                    return "MALFORMED_RECEIPT", None, "APPLIED parameter effective value differs from declared value"
+            elif observation["effective_value"] is not None:
+                return "MALFORMED_RECEIPT", None, "effective value is present without a valid APPLIED observation"
+        elif name == "seed":
+            declared_seed = module.get("random_seed")
+            if status == "NOT_DECLARED":
+                return "MALFORMED_RECEIPT", None, "declared seed cannot use NOT_DECLARED"
+            if status == "APPLIED":
+                if type(observation["effective_value"]) is not type(declared_seed) or observation["effective_value"] != declared_seed:
+                    return "MALFORMED_RECEIPT", None, "APPLIED seed effective value differs from declared seed"
+            elif observation["effective_value"] is not None:
+                return "MALFORMED_RECEIPT", None, "effective value is present without a valid APPLIED observation"
 
     if receipt.get("worker_outcome") != actual_status:
         return "OUTCOME_CONFLICT", None, "receipt outcome conflicts with the worker execution outcome"
+    if actual_status != "PASS":
+        for observation in observations.values():
+            if observation["status"] != "NOT_EXECUTED" or observation["effective_value"] is not None:
+                return "MALFORMED_RECEIPT", None, "non-PASS worker outcome contains executed setting observations"
     return "VERIFIED_CONSUMPTION", receipt, None
