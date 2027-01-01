@@ -83,6 +83,7 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         "negative_control_results": {"status": "NOT_RUN", "items": []},
         "reproduction_discrepancies": {"status": "NOT_APPLICABLE", "items": []},
         "execution_status": run_result["overall_status"],
+        "evidence_status": "INCOMPLETE" if missing else "COMPLETE",
         "reproduction_status": "NOT_ASSESSED",
         "limitations": [
             "Automated validation establishes software behavior only for the recorded configuration.",
