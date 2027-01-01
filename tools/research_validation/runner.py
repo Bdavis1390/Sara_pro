@@ -139,7 +139,11 @@ def _execute_one(
             if len(result_bytes) > max_output_bytes:
                 record.update(status="FAIL", error="module output exceeds declared byte limit")
             else:
-                record["result"] = json.loads(worker_result["result_json"])
+                parsed_result = json.loads(worker_result["result_json"])
+                if parsed_result is None:
+                    record.update(status="FAIL", error="adapter returned JSON null instead of a result object")
+                else:
+                    record["result"] = parsed_result
         except (UnicodeEncodeError, json.JSONDecodeError) as exc:
             record.update(status="FAIL", error=f"invalid adapter output: {type(exc).__name__}")
     return record
