@@ -24,12 +24,12 @@ jobs:
 
     steps:
       - name: Check out tested source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: current
 
       - name: Check out frozen rollback baseline
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: 53cd710c04f823aaa209ac5e8d42a9a33e386f88
           path: baseline
@@ -65,7 +65,7 @@ jobs:
           PY
 
       - name: Upload rollback drill evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sara-rollback-drill-evidence
           path: current/deployments/sara_verified_local_v1/rollback_evidence
