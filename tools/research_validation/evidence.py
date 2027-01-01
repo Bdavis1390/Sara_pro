@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .claim_gate import claim_gate
+from .adapters.registry import ADAPTERS
 
 
 def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
@@ -51,8 +52,15 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         "input_references": run_result["input_digests"],
         "execution_configuration": {
             "analysis_modules": [
-                {"id": module["id"], "version": module["version"], "source_ref": module["source_ref"],
-                 "parameters": module["parameters"], "random_seed": module["random_seed"]}
+                {
+                    "id": module["id"], "version": module["version"], "source_ref": module["source_ref"],
+                    "declared_parameters": module["parameters"],
+                    "declared_random_seed": module["random_seed"],
+                    "effective_parameters": module["parameters"] if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_parameters else {},
+                    "effective_random_seed": module["random_seed"] if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_random_seed else None,
+                    "parameters_status": "APPLIED" if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_parameters else ("UNUSED" if module["parameters"] else "NOT_DECLARED"),
+                    "random_seed_status": "APPLIED" if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_random_seed else ("UNUSED" if module["random_seed"] is not None else "NOT_DECLARED"),
+                }
                 for module in manifest["analysis_modules"]
             ],
             "execution_limits": manifest["execution_limits"],
