@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "corpus_id": "SYNTHETIC-CONTROL-001",
+  "tokens": ["ka", "tu", "ka", "mi", "ka", "tu", "ka", "mi"],
+  "contamination": {
+    "contamination_class": "C0_SESSION_BLIND",
+    "target_translation_exposure": "WITHHELD",
+    "partial_lexicon_used": false,
+    "editorial_material_used": false,
+    "notes": "Synthetic token sequence; no target translation or historical source is present."
+  }
+}
