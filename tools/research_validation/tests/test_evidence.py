@@ -126,7 +126,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["overall_status"], "FAILED")
         self.assertEqual(evidence["expected_output_results"][0]["status"], "DISCREPANCY")
         self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
-        self.assertIn({"item": "expected_output:expected-mean", "status": "DISCREPANCY"},
+        self.assertIn({"item": "expected_output:descriptive-summary", "status": "DISCREPANCY"},
                       evidence["missing_evidence"])
 
     def test_missing_expected_output_result_prevents_complete_evidence(self):
@@ -134,7 +134,7 @@ class EvidenceTests(unittest.TestCase):
         result["expected_output_results"][0]["status"] = "MISSING_RESULT"
         evidence = build_evidence_report(result)
         self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
-        self.assertIn({"item": "expected_output:expected-mean", "status": "MISSING_RESULT"},
+        self.assertIn({"item": "expected_output:descriptive-summary", "status": "MISSING_RESULT"},
                       evidence["missing_evidence"])
 
     def test_explicit_contradictory_evidence_is_not_discarded(self):
