@@ -22,6 +22,8 @@ class AdapterSpec:
     module_id: str
     source_ref: str
     execute: Callable[[list[Any], dict[str, Any], int | None], Any]
+    consumes_parameters: bool = False
+    consumes_random_seed: bool = False
 
 
 GRAPH_COMMIT = "51b523dffad39df8c55a7d81a5abae50f939c20a"
@@ -145,9 +147,9 @@ ADAPTERS = {
     "symbolic_graph": AdapterSpec("symbolic_graph", GRAPH_COMMIT, _graph),
     "hypothesis_preregistry": AdapterSpec("hypothesis_preregistry", REGISTRY_COMMIT, _registry),
     "semantic_role_alignment": AdapterSpec("semantic_role_alignment", ALIGNMENT_COMMIT, _alignment),
-    "decipherment_harness": AdapterSpec("decipherment_harness", DIAGNOSTICS_COMMIT, _diagnostics),
+    "decipherment_harness": AdapterSpec("decipherment_harness", DIAGNOSTICS_COMMIT, _diagnostics, consumes_parameters=True),
     "builtin.descriptive": AdapterSpec("builtin.descriptive", "1.0.0", _descriptive),
-    "builtin.permutation_test": AdapterSpec("builtin.permutation_test", "1.0.0", _permutation),
+    "builtin.permutation_test": AdapterSpec("builtin.permutation_test", "1.0.0", _permutation, consumes_parameters=True, consumes_random_seed=True),
 }
 
 
