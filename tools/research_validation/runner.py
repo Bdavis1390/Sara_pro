@@ -13,6 +13,10 @@ import platform
 import queue
 import sys
 import time
+import uuid
+import shutil
+import tempfile
+import os
 from typing import Any
 
 from .adapters.registry import ADAPTERS, AdapterInputError, AdapterUnavailable, decode_dataset, verify_snapshot
@@ -20,6 +24,21 @@ from .dashboard import render_dashboard
 from .evidence import build_evidence_report
 from .manifest import ManifestError, load_manifest
 from .report import render_markdown
+from .receipts import create_receipt, not_executed_observations, validate_receipts
+
+
+class ArtifactPublishError(RuntimeError):
+    """A persisted run projection failed an invariant before publication."""
+
+
+def _typed_equal(left: Any, right: Any) -> bool:
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(_typed_equal(left[key], right[key]) for key in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(_typed_equal(a, b) for a, b in zip(left, right))
+    return left == right
 
 
 def _compare_expected(expected: Any, observed: Any, path: str, tolerances: dict[str, float],
@@ -87,8 +106,17 @@ def _worker(result_queue: Any, module_id: str, module: dict[str, Any], payloads:
     try:
         verify_snapshot(module_id)
         result = spec.execute(payloads, module["parameters"], module["random_seed"])
+        observations = {}
+        if (
+            isinstance(result, dict)
+            and set(("result", "observations")).issubset(result)
+            and isinstance(result["result"], dict)
+            and isinstance(result["observations"], dict)
+        ):
+            observations = result["observations"]
+            result = result["result"]
         canonical = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        result_queue.put({"status": "PASS", "result_json": canonical})
+        result_queue.put({"status": "PASS", "result_json": canonical, "observations": observations})
     except AdapterUnavailable as exc:
         result_queue.put({"status": "UNAVAILABLE", "error": str(exc)})
     except Exception as exc:  # Adapter boundary: retain the failing module and structured error.
@@ -96,41 +124,69 @@ def _worker(result_queue: Any, module_id: str, module: dict[str, Any], payloads:
 
 
 def _execute_one(
-    module: dict[str, Any], payloads: list[Any], timeout: float, max_output_bytes: int
+    run_id: str,
+    attempt_id: str,
+    module: dict[str, Any],
+    payloads: list[Any],
+    timeout: float,
+    max_output_bytes: int,
 ) -> dict[str, Any]:
     module_id = module["id"]
     base = {"module_id": module_id, "version": module["version"], "source_ref": module["source_ref"]}
     spec = ADAPTERS.get(module_id)
     if spec is None:
-        return {**base, "status": "UNAVAILABLE", "error": "no adapter is registered for this module"}
+        return {**base, "run_id": run_id, "attempt_id": attempt_id,
+                "attempt_state": "NOT_STARTED", "receipt_status": "NOT_DISPATCHED",
+                "status": "UNAVAILABLE", "error": "no adapter is registered for this module"}
     if module["version"] != spec.source_ref or module["source_ref"] != spec.source_ref:
-        return {**base, "status": "INCOMPATIBLE_VERSION", "error": "module version/source_ref does not match the pinned adapter"}
+        return {**base, "run_id": run_id, "attempt_id": attempt_id,
+                "attempt_state": "NOT_STARTED", "receipt_status": "NOT_DISPATCHED",
+                "status": "INCOMPATIBLE_VERSION", "error": "module version/source_ref does not match the pinned adapter"}
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue(maxsize=1)
     process = context.Process(target=_worker, args=(result_queue, module_id, module, payloads))
     started = time.monotonic()
     process.start()
+    worker_receipt_received = True
     try:
         worker_result = result_queue.get(timeout=max(0.0, timeout - (time.monotonic() - started)))
         process.join(max(0.0, timeout - (time.monotonic() - started)))
     except queue.Empty:
+        worker_receipt_received = False
         worker_result = {"status": "FAIL", "error": "worker exited without a result"}
     except KeyboardInterrupt:
         if process.is_alive():
             process.terminate()
             process.join()
         result_queue.close()
+        pending = {"run_id": run_id, "attempt_id": attempt_id, "module": module}
+        worker_outcome = {"status": "INTERRUPTED", "observations": not_executed_observations(module)}
+        receipt = create_receipt(pending, worker_outcome)
+        receipt_status, accepted, receipt_error = validate_receipts([receipt], pending, "INTERRUPTED")
         return {**base, "status": "INTERRUPTED", "error": "runner interrupted by operator",
-                "_elapsed_seconds": time.monotonic() - started}
+                "_elapsed_seconds": time.monotonic() - started,
+                "run_id": run_id, "attempt_id": attempt_id,
+                "receipt_status": receipt_status, "receipt": accepted,
+                "receipt_error": receipt_error}
     elapsed = time.monotonic() - started
     if process.is_alive():
         process.terminate()
         process.join()
         result_queue.close()
-        return {**base, "status": "INTERRUPTED", "error": "module exceeded its declared runtime limit",
-                "_elapsed_seconds": elapsed}
+        pending = {"run_id": run_id, "attempt_id": attempt_id, "module": module}
+        worker_outcome = {"status": "INTERRUPTED", "observations": not_executed_observations(module)}
+        receipt = create_receipt(pending, worker_outcome)
+        receipt_status, accepted, receipt_error = validate_receipts([receipt], pending, "INTERRUPTED")
+        record = {**base, "status": "INTERRUPTED", "error": "module exceeded its declared runtime limit",
+                  "_elapsed_seconds": elapsed, "run_id": run_id, "attempt_id": attempt_id,
+                  "receipt_status": receipt_status, "receipt": accepted,
+                  "receipt_error": receipt_error}
+        return record
     result_queue.close()
     record = {**base, "status": worker_result["status"], "_elapsed_seconds": elapsed}
+    record.update(run_id=run_id)
+    attempt_id_value = attempt_id
+    record.update(attempt_id=attempt_id_value)
     if "error" in worker_result:
         record["error"] = worker_result["error"]
     if "result_json" in worker_result:
@@ -140,18 +196,39 @@ def _execute_one(
                 record.update(status="FAIL", error="module output exceeds declared byte limit")
             else:
                 parsed_result = json.loads(worker_result["result_json"])
-                if parsed_result is None:
-                    record.update(status="FAIL", error="adapter returned JSON null instead of a result object")
+                if not isinstance(parsed_result, dict):
+                    record.update(status="FAIL", error="adapter returned malformed output instead of a result object")
                 else:
                     record["result"] = parsed_result
         except (UnicodeEncodeError, json.JSONDecodeError) as exc:
             record.update(status="FAIL", error=f"invalid adapter output: {type(exc).__name__}")
+
+    pending = {"run_id": run_id, "attempt_id": attempt_id, "module": module}
+    if record["status"] == "PASS" and "observations" in worker_result:
+        receipt_observations = worker_result["observations"]
+    else:
+        receipt_observations = not_executed_observations(module)
+    if "status" not in worker_result or ("error" in worker_result and "result_json" not in worker_result):
+        receipt_observations = not_executed_observations(module)
+    if worker_receipt_received:
+        receipt = create_receipt(
+            pending,
+            {"status": record["status"], "observations": receipt_observations},
+        )
+        receipt_rows = [receipt]
+    else:
+        receipt_rows = None
+    receipt_status, accepted, receipt_error = validate_receipts(
+        receipt_rows, pending, record["status"]
+    )
+    record.update(receipt_status=receipt_status, receipt=accepted, receipt_error=receipt_error)
     return record
 
 
 def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None, dry_run: bool = False) -> dict[str, Any]:
     validated = load_manifest(manifest_path, verify=True)
     manifest = validated["manifest"]
+    run_id = str(uuid.uuid4())
     modules = manifest["analysis_modules"]
     if selected_modules:
         if len(set(selected_modules)) != len(selected_modules):
@@ -197,7 +274,7 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
             status = "PINNED_NOT_EXECUTED" if spec and module["source_ref"] == spec.source_ref and module["version"] == spec.source_ref else (
                 "UNAVAILABLE" if spec is None else "INCOMPATIBLE_VERSION"
             )
-            results.append({"module_id": module["id"], "version": module["version"],
+            results.append({"run_id": run_id, "attempt_id": None, "module_id": module["id"], "version": module["version"],
                             "source_ref": module["source_ref"], "status": status,
                             "alternative_status": alternative_status})
             timings.append({"module_id": module["id"], "elapsed_seconds": 0.0})
@@ -205,7 +282,7 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
         remaining = deadline - time.monotonic()
         if remaining <= 0 or interrupted:
             status = "NOT_RUN" if interrupted else "INTERRUPTED"
-            results.append({
+            results.append({"run_id": run_id, "attempt_id": None,
                 "module_id": module["id"], "version": module["version"], "source_ref": module["source_ref"],
                 "status": status, "alternative_status": alternative_status,
                 "error": "execution stopped before this module began",
@@ -224,13 +301,15 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
                 break
             payloads.append(payload)
         if contract_error:
-            results.append({"module_id": module["id"], "version": module["version"],
-                            "source_ref": module["source_ref"], "status": "FAIL",
+            results.append({"run_id": run_id, "attempt_id": None, "module_id": module["id"], "version": module["version"],
+                            "source_ref": module["source_ref"], "status": "NOT_DISPATCHED",
+                            "attempt_state": "NOT_STARTED",
                             "alternative_status": alternative_status, "error": contract_error})
             timings.append({"module_id": module["id"], "elapsed_seconds": 0.0})
         else:
+            attempt_id = str(uuid.uuid4())
             record = _execute_one(
-                module, payloads, remaining,
+                run_id, attempt_id, module, payloads, remaining,
                 manifest["execution_limits"]["max_output_bytes"],
             )
             timings.append({"module_id": module["id"], "elapsed_seconds": record.pop("_elapsed_seconds", 0.0)})
@@ -304,9 +383,18 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
         "overall_status": overall,
         "modules": results,
     }
+    assessment_reproducible = json.loads(
+        json.dumps(reproducible, sort_keys=True, allow_nan=False)
+    )
+    for module_row in assessment_reproducible["modules"]:
+        for field in ("run_id", "attempt_id", "receipt_status", "receipt", "receipt_error"):
+            module_row.pop(field, None)
+    assessment = assessment_reproducible
     return {
         **reproducible,
-        "deterministic_result": reproducible,
+        "run_id": run_id,
+        "assessment": assessment,
+        "deterministic_result": json.loads(json.dumps(assessment, sort_keys=True, allow_nan=False)),
         "execution_metadata": {
             "started_at": datetime.now(timezone.utc).isoformat(),
             "python": sys.version.split()[0],
@@ -317,17 +405,163 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
     }
 
 
+def validate_persisted_projections(
+    run_directory: Path,
+    expected_assessment: dict[str, Any],
+    expected_run_id: str,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    try:
+        result = json.loads((run_directory / "result.json").read_text(encoding="utf-8"))
+        evidence = json.loads((run_directory / "evidence.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ArtifactPublishError(f"persisted projection is missing or malformed: {exc}") from exc
+
+    for name, document in (("result.json", result), ("evidence.json", evidence)):
+        if not isinstance(document, dict):
+            raise ArtifactPublishError(f"{name} top level must be an object")
+
+    required_result_fields = (
+        "run_id",
+        "assessment",
+        "deterministic_result",
+        "overall_status",
+        "expected_output_results",
+        "modules",
+    )
+    if any(field not in result for field in required_result_fields):
+        raise ArtifactPublishError("result.json lacks one or more required assessment fields")
+
+    required_evidence_fields = (
+        "run_id",
+        "assessment",
+        "execution_status",
+        "evidence_status",
+        "expected_output_results",
+        "module_results",
+    )
+    if any(field not in evidence for field in required_evidence_fields):
+        raise ArtifactPublishError("evidence.json lacks one or more required assessment fields")
+
+    if result["run_id"] != expected_run_id or evidence["run_id"] != expected_run_id:
+        raise ArtifactPublishError("persisted projections have mismatched run identities")
+    if not _typed_equal(result["assessment"], expected_assessment):
+        raise ArtifactPublishError("result.json assessment differs from the parent snapshot")
+    if not _typed_equal(result["deterministic_result"], expected_assessment):
+        raise ArtifactPublishError("result.deterministic_result differs from the parent snapshot")
+    if not _typed_equal(evidence["assessment"], expected_assessment):
+        raise ArtifactPublishError("evidence.json assessment differs from the parent snapshot")
+    if not (
+        result["overall_status"]
+        == result["deterministic_result"]["overall_status"]
+        == evidence["execution_status"]
+    ):
+        raise ArtifactPublishError("overall execution status invariant mismatch")
+    if not isinstance(result["expected_output_results"], list):
+        raise ArtifactPublishError("result.json expected_output_results must be an array")
+    if not isinstance(evidence["expected_output_results"], list):
+        raise ArtifactPublishError("evidence.json expected_output_results must be an array")
+    if not _typed_equal(result["expected_output_results"], evidence["expected_output_results"]):
+        raise ArtifactPublishError("persisted expected-output projections disagree")
+    assessment_output_rows = result["assessment"].get("expected_output_results")
+    if not isinstance(assessment_output_rows, list):
+        raise ArtifactPublishError("assessment expected-output projection is missing")
+    if not _typed_equal(assessment_output_rows, result["expected_output_results"]):
+        raise ArtifactPublishError("result assessment expected-output rows disagree")
+    if not _typed_equal(assessment_output_rows, evidence["expected_output_results"]):
+        raise ArtifactPublishError("evidence assessment expected-output rows disagree")
+    declared_pairs = [
+        (row.get("output_id"), row.get("module_id"))
+        for row in assessment_output_rows
+        if isinstance(row, dict)
+    ]
+    if len(declared_pairs) != len(assessment_output_rows) or len(set(declared_pairs)) != len(declared_pairs):
+        raise ArtifactPublishError("assessment expected-output rows lack exact unique pairing")
+    for rows_name, rows in (
+        ("result.json", result["expected_output_results"]),
+        ("evidence.json", evidence["expected_output_results"]),
+    ):
+        if len(rows) != len(declared_pairs):
+            raise ArtifactPublishError(f"{rows_name} expected-output projection has wrong cardinality")
+        projected_pairs = [
+            (row.get("output_id"), row.get("module_id"))
+            for row in rows
+            if isinstance(row, dict)
+        ]
+        if len(projected_pairs) != len(rows) or set(projected_pairs) != set(declared_pairs):
+            raise ArtifactPublishError(f"{rows_name} expected-output projection has wrong pairing")
+    if not isinstance(result["modules"], list) or not isinstance(evidence["module_results"], list):
+        raise ArtifactPublishError("persisted module projections have invalid cardinality")
+    normalized_result_modules = json.loads(json.dumps(result["modules"], sort_keys=True, allow_nan=False))
+    for module_row in normalized_result_modules:
+        for field in ("run_id", "attempt_id", "receipt_status", "receipt", "receipt_error"):
+            module_row.pop(field, None)
+    if not _typed_equal(result["assessment"].get("modules"), normalized_result_modules):
+        raise ArtifactPublishError("result assessment modules disagree with result module rows")
+    assessment_modules = result["assessment"].get("modules")
+    if not isinstance(assessment_modules, list):
+        raise ArtifactPublishError("assessment module projection is missing")
+    if len(evidence["module_results"]) != len(assessment_modules):
+        raise ArtifactPublishError("evidence module projection has wrong cardinality")
+    assessment_module_ids = [row.get("module_id") for row in assessment_modules if isinstance(row, dict)]
+    evidence_module_ids = [row.get("module_id") for row in evidence["module_results"] if isinstance(row, dict)]
+    if len(assessment_module_ids) != len(assessment_modules) or evidence_module_ids != assessment_module_ids:
+        raise ArtifactPublishError("evidence module projection differs from the frozen assessment")
+    if evidence["evidence_status"] not in {"COMPLETE", "INCOMPLETE"}:
+        raise ArtifactPublishError("evidence_status is not typed")
+    return result, evidence
+
+
 def write_run(output_dir: Path, run_result: dict[str, Any]) -> None:
-    output_dir.mkdir(parents=True, exist_ok=True)
-    evidence = build_evidence_report(run_result)
-    (output_dir / "result.json").write_text(
-        json.dumps(run_result, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
-    )
-    (output_dir / "evidence.json").write_text(
-        json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
-    )
-    (output_dir / "report.md").write_text(render_markdown(run_result, evidence), encoding="utf-8")
-    (output_dir / "dashboard.html").write_text(render_dashboard(run_result, evidence), encoding="utf-8")
+    """Publish staged projections; replacement is rollback-based, not crash-atomic.
+
+    The existing-directory path uses two renames (directory to backup, staging to
+    destination). A process crash between them can leave the old output only at
+    the backup path, so this implementation does not claim crash-atomic replacement.
+    """
+    output_dir = output_dir.resolve()
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.staging-", dir=output_dir.parent))
+    try:
+        evidence = build_evidence_report(run_result)
+        snapshot = run_result.get("assessment")
+        run_id = run_result.get("run_id")
+        if not isinstance(snapshot, dict) or not isinstance(run_id, str) or not run_id:
+            raise ArtifactPublishError("run result lacks a frozen assessment or run identity")
+
+        (staging / "result.json").write_text(
+            json.dumps(run_result, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        (staging / "evidence.json").write_text(
+            json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        (staging / "report.md").write_text(render_markdown(run_result, evidence), encoding="utf-8")
+        (staging / "dashboard.html").write_text(render_dashboard(run_result, evidence), encoding="utf-8")
+
+        validate_persisted_projections(staging, snapshot, run_id)
+
+        if output_dir.exists():
+            backup = output_dir.parent / f".{output_dir.name}.backup-{uuid.uuid4()}"
+            os.replace(output_dir, backup)
+            try:
+                os.replace(staging, output_dir)
+            except Exception:
+                try:
+                    os.replace(backup, output_dir)
+                except Exception as rollback_exc:
+                    raise ArtifactPublishError(
+                        f"replacement failed and rollback could not restore the previous output: {rollback_exc}"
+                    ) from rollback_exc
+                raise
+            try:
+                shutil.rmtree(backup)
+            except Exception as exc:
+                raise ArtifactPublishError(f"replacement succeeded but backup cleanup failed: {exc}") from exc
+        else:
+            os.replace(staging, output_dir)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging)
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -340,6 +574,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = run_manifest(args.manifest, args.modules, args.dry_run)
         write_run(args.output, result)
+    except ArtifactPublishError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     except (ManifestError, OSError) as exc:
         args.output.mkdir(parents=True, exist_ok=True)
         error = {"overall_status": "INVALID", "error": str(exc)}
