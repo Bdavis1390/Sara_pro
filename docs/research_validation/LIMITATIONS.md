@@ -1,8 +1,9 @@
 # Known limitations
 
-- Four external research adapters target exact unmerged PR commits and remain
-  unavailable on current `main`; this PR implements interfaces, not an
-  integration claim.
+- Three external research adapters target exact open PR commits and remain
+  unavailable on current `main`; `symbolic_graph` from merged PR #567 is
+  present. The RVP integration check still requires the three pending modules
+  to be available together with the pinned symbolic graph snapshot.
 - Adapter execution has timeout and input/output size bounds, but no portable
   operating-system memory quota. Adapter-specific internal limits remain
   necessary.
