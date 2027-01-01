@@ -145,6 +145,15 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result["modules"][0]["status"], "FAIL")
         self.assertIn("byte limit", result["modules"][0]["error"])
 
+    def test_pre_dispatch_rejection_is_not_recorded_as_worker_failure(self):
+        data = example_manifest()
+        data["datasets"][0]["files"] = []
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(write_manifest(Path(temp), data))
+        self.assertEqual(result["modules"][0]["status"], "NOT_DISPATCHED")
+        self.assertEqual(result["modules"][0]["attempt_state"], "NOT_STARTED")
+        self.assertEqual(result["overall_status"], "INCOMPLETE")
+
     def test_partial_selection_is_not_complete_and_writes_reports(self):
         data = example_manifest()
         second = dict(data["analysis_modules"][0])
