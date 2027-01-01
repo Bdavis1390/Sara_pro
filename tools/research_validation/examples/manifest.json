@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "project_id": "synthetic-demo",
+  "experiment_id": "synthetic-descriptive-run-001",
+  "hypothesis_id": "synthetic-values-mean",
+  "registration": {
+    "reference": "synthetic-only preregistration record",
+    "registered_at": "2026-01-01T00:00:00Z",
+    "first_measurement_at": "2026-01-02T00:00:00Z"
+  },
+  "datasets": [
+    {
+      "id": "synthetic-values",
+      "provenance": {
+        "status": "KNOWN",
+        "reference": "Synthetic numbers generated for software testing; no external source."
+      },
+      "files": [
+        {
+          "path": "synthetic_values.json",
+          "sha256": "78de4436a364dd066115bd269f9acc6fdab09b213733c88d75fae092993145f1"
+        }
+      ],
+      "source_references": ["synthetic-fixture"],
+      "witness_references": []
+    }
+  ],
+  "analysis_modules": [
+    {
+      "id": "builtin.descriptive",
+      "version": "1.0.0",
+      "source_ref": "1.0.0",
+      "input_dataset_ids": ["synthetic-values"],
+      "parameters": {},
+      "random_seed": 7,
+      "alternative_id": "descriptive-summary"
+    }
+  ],
+  "planned_alternatives": [
+    {
+      "id": "descriptive-summary",
+      "description": "Report count, arithmetic mean, sample variance, minimum and maximum."
+    }
+  ],
+  "statistical_plan": {
+    "comparisons_planned": 0,
+    "tests": [],
+    "numeric_tolerances": {
+      "modules.builtin.descriptive.mean": 0.001
+    }
+  },
+  "replication": {
+    "minimum_independent_replicates": 1,
+    "independence_unit": "independent execution of this synthetic fixture"
+  },
+  "expected_outputs": [
+    {
+      "id": "descriptive-summary",
+      "module_id": "builtin.descriptive",
+      "description": "JSON summary with n=5, mean=3, sample variance=2.5, minimum=1, maximum=5.",
+      "expected": {"n": 5, "mean": 3, "variance": 2.5, "minimum": 1, "maximum": 5}
+    }
+  ],
+  "failure_criteria": [
+    "Input SHA-256 differs from the manifest.",
+    "Summary differs from the declared deterministic reference."
+  ],
+  "execution_environment": {
+    "python": "3.12",
+    "platform": "record at execution; synthetic example makes no platform-specific claim"
+  },
+  "disclosure_classification": "PUBLIC_SYNTHETIC",
+  "claim_state_ceiling": "IMPLEMENTED IN SOFTWARE",
+  "execution_limits": {
+    "timeout_seconds": 10,
+    "max_input_bytes": 1000000,
+    "max_output_bytes": 1000000
+  }
+}
