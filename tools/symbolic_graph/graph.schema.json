@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Symbolic Information Graph v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "nodes", "edges"],
+  "properties": {
+    "version": {"const": "1"},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "label": {"$ref": "#/$defs/text"},
+        "type": {"enum": [
+          "Artifact", "Witness", "Glyph", "Motif", "Token", "Phrase", "TableCell",
+          "SpatialRegion", "Translation", "Gloss", "Measurement", "Person",
+          "Organization", "Place", "DateRange", "Hypothesis", "Experiment", "ClaimState"
+        ]}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "type"],
+      "properties": {
+        "from": {"$ref": "#/$defs/text"},
+        "to": {"$ref": "#/$defs/text"},
+        "type": {"enum": [
+          "CONTAINS", "ADJACENT_TO", "ABOVE", "BELOW", "CROSSES", "WINDS_AROUND",
+          "REPEATS", "VARIANT_OF", "COPIED_FROM", "TRANSLATED_AS", "GLOSSED_AS",
+          "ASSOCIATED_WITH", "DOCUMENTED_BY", "RESEMBLES", "MEASURED_AS", "PREDICTS",
+          "FALSIFIED_BY", "SUPPORTED_BY", "CONTRADICTED_BY"
+        ]},
+        "source": {"$ref": "#/$defs/text"},
+        "witness": {"$ref": "#/$defs/text"},
+        "unit": {"$ref": "#/$defs/text"},
+        "value": {"type": "number"},
+        "uncertainty": {"type": "number", "minimum": 0}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"type": {"enum": [
+            "COPIED_FROM", "ASSOCIATED_WITH", "DOCUMENTED_BY",
+            "FALSIFIED_BY", "SUPPORTED_BY", "CONTRADICTED_BY"
+          ]}}},
+          "then": {"required": ["source"]}
+        },
+        {
+          "if": {"properties": {"type": {"enum": ["TRANSLATED_AS", "GLOSSED_AS"]}}},
+          "then": {"required": ["source", "witness"]},
+          "else": {"not": {"required": ["witness"]}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "MEASURED_AS"}}},
+          "then": {"required": ["unit", "value", "uncertainty"]},
+          "else": {"not": {"anyOf": [
+            {"required": ["unit"]}, {"required": ["value"]}, {"required": ["uncertainty"]}
+          ]}}
+        }
+      ]
+    }
+  }
+}
