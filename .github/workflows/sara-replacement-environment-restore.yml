@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out exact tested source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Execute clean replacement-environment restore
         env:
@@ -45,7 +45,7 @@ jobs:
           PY
 
       - name: Upload replacement restore evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sara-replacement-environment-restore-evidence
           path: deployments/sara_verified_local_v1/replacement_recovery_evidence
