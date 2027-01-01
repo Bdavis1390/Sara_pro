@@ -32,10 +32,36 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
                 "item": f"module:{planned_module['id']}",
                 "status": "NOT_SELECTED",
             })
+    declared_checks = {
+        (output["id"], output["module_id"])
+        for output in manifest["expected_outputs"]
+    }
+    observed_checks: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for check in run_result.get("expected_output_results", []):
-        if check.get("status") not in {"EXACT_MATCH", "WITHIN_DECLARED_TOLERANCE"}:
+        if not isinstance(check, dict):
+            missing.append({"item": "expected_output:UNKNOWN", "status": "MALFORMED"})
+            continue
+        key = (check.get("output_id"), check.get("module_id"))
+        if key not in declared_checks:
             missing.append({
                 "item": f"expected_output:{check.get('output_id', 'UNKNOWN')}",
+                "status": "UNEXPECTED_ASSESSMENT",
+            })
+            continue
+        observed_checks.setdefault(key, []).append(check)
+    for output in manifest["expected_outputs"]:
+        key = (output["id"], output["module_id"])
+        rows = observed_checks.get(key, [])
+        if len(rows) != 1:
+            missing.append({
+                "item": f"expected_output:{output['id']}",
+                "status": "MISSING_ASSESSMENT" if not rows else "DUPLICATE_ASSESSMENT",
+            })
+            continue
+        check = rows[0]
+        if check.get("status") not in {"EXACT_MATCH", "WITHIN_DECLARED_TOLERANCE"}:
+            missing.append({
+                "item": f"expected_output:{output['id']}",
                 "status": check.get("status", "MALFORMED"),
             })
     if manifest["registration"]["first_measurement_at"] is None:
@@ -86,6 +112,17 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
             seed_status = "UNKNOWN"
         else:
             seed_status = "UNUSED"
+
+        if parameters_status == "UNKNOWN":
+            missing.append({
+                "item": f"module:{module['id']}:parameters",
+                "status": "UNKNOWN",
+            })
+        if seed_status == "UNKNOWN":
+            missing.append({
+                "item": f"module:{module['id']}:random_seed",
+                "status": "UNKNOWN",
+            })
 
         configuration.append({
             "id": module["id"],
