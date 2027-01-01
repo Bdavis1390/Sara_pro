@@ -62,6 +62,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(config["effective_random_seed"])
         self.assertEqual(config["random_seed_status"], "UNUSED")
         self.assertEqual(config["effective_parameters"], {})
+        self.assertEqual(result["evidence_status"], "COMPLETE")
 
     def test_supported_settings_are_not_applied_without_a_run_receipt(self):
         data = example_manifest()
@@ -92,6 +93,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(config["random_seed_status"], "UNKNOWN")
         self.assertEqual(config["effective_parameters"], {})
         self.assertIsNone(config["effective_random_seed"])
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn(
+            {"item": "module:builtin.permutation_test:parameters", "status": "UNKNOWN"},
+            evidence["missing_evidence"],
+        )
+        self.assertIn(
+            {"item": "module:builtin.permutation_test:random_seed", "status": "UNKNOWN"},
+            evidence["missing_evidence"],
+        )
 
     def test_dry_run_settings_are_not_reported_as_applied(self):
         data = example_manifest()
@@ -136,6 +146,40 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
         self.assertIn({"item": "expected_output:descriptive-summary", "status": "MISSING_RESULT"},
                       evidence["missing_evidence"])
+
+    def test_omitted_expected_output_assessment_is_incomplete(self):
+        result = run_manifest(EXAMPLE)
+        result["expected_output_results"] = []
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn(
+            {"item": "expected_output:descriptive-summary", "status": "MISSING_ASSESSMENT"},
+            evidence["missing_evidence"],
+        )
+
+    def test_duplicate_expected_output_assessment_is_incomplete(self):
+        result = run_manifest(EXAMPLE)
+        result["expected_output_results"].append(dict(result["expected_output_results"][0]))
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn(
+            {"item": "expected_output:descriptive-summary", "status": "DUPLICATE_ASSESSMENT"},
+            evidence["missing_evidence"],
+        )
+
+    def test_wrong_module_expected_output_assessment_is_incomplete(self):
+        result = run_manifest(EXAMPLE)
+        result["expected_output_results"][0]["module_id"] = "builtin.permutation_test"
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn(
+            {"item": "expected_output:descriptive-summary", "status": "MISSING_ASSESSMENT"},
+            evidence["missing_evidence"],
+        )
+        self.assertIn(
+            {"item": "expected_output:descriptive-summary", "status": "UNEXPECTED_ASSESSMENT"},
+            evidence["missing_evidence"],
+        )
 
     def test_unselected_planned_module_prevents_complete_evidence(self):
         data = example_manifest()
