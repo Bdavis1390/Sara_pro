@@ -72,6 +72,13 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ManifestError, "missing dataset"):
             validate_manifest(data)
 
+    def test_adapter_requires_exactly_one_dataset_reference(self):
+        for refs in ([], ["synthetic-values", "synthetic-values-2"]):
+            data = example_manifest()
+            data["analysis_modules"][0]["input_dataset_ids"] = refs
+            with self.subTest(refs=refs), self.assertRaisesRegex(ManifestError, "exactly one dataset"):
+                validate_manifest(data)
+
     def test_missing_registration_rejected_and_unknown_measurement_distinguished(self):
         data = example_manifest()
         del data["registration"]
