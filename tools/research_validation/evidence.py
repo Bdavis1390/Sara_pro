@@ -11,6 +11,7 @@ from .adapters.registry import ADAPTERS
 def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
     manifest = run_result["manifest"]
     modules = run_result["modules"]
+    module_by_id = {item["module_id"]: item for item in modules}
     module_observations = [
         {
             "module_id": item["module_id"],
@@ -24,6 +25,12 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         {"item": f"module:{item['module_id']}", "status": item["status"]}
         for item in modules if item["status"] != "PASS"
     ]
+    for check in run_result.get("expected_output_results", []):
+        if check.get("status") not in {"EXACT_MATCH", "WITHIN_DECLARED_TOLERANCE"}:
+            missing.append({
+                "item": f"expected_output:{check.get('output_id', 'UNKNOWN')}",
+                "status": check.get("status", "MALFORMED"),
+            })
     if manifest["registration"]["first_measurement_at"] is None:
         missing.append({"item": "first_measurement_at", "status": "UNKNOWN"})
     for dataset in manifest["datasets"]:
@@ -47,22 +54,49 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
                 {"module_id": item["module_id"], "observation": evidence}
                 for evidence in contradiction_items if isinstance(contradiction_items, list)
             )
+
+    configuration = []
+    for module in manifest["analysis_modules"]:
+        spec = ADAPTERS.get(module["id"])
+        execution = module_by_id.get(module["id"], {})
+        succeeded = execution.get("status") == "PASS" and execution.get("result") is not None
+        if not module["parameters"]:
+            parameters_status = "NOT_DECLARED"
+        elif not succeeded:
+            parameters_status = "NOT_EXECUTED"
+        elif spec is not None and spec.consumes_parameters:
+            # Capability metadata is not evidence of per-run consumption.
+            parameters_status = "UNKNOWN"
+        else:
+            parameters_status = "UNUSED"
+
+        if module["random_seed"] is None:
+            seed_status = "NOT_DECLARED"
+        elif not succeeded:
+            seed_status = "NOT_EXECUTED"
+        elif spec is not None and spec.consumes_random_seed:
+            # Forwarding a seed does not prove that the adapter used randomness.
+            seed_status = "UNKNOWN"
+        else:
+            seed_status = "UNUSED"
+
+        configuration.append({
+            "id": module["id"],
+            "version": module["version"],
+            "source_ref": module["source_ref"],
+            "declared_parameters": module["parameters"],
+            "declared_random_seed": module["random_seed"],
+            "effective_parameters": {},
+            "effective_random_seed": None,
+            "parameters_status": parameters_status,
+            "random_seed_status": seed_status,
+        })
+
     return {
         "experiment_id": manifest["experiment_id"],
         "input_references": run_result["input_digests"],
         "execution_configuration": {
-            "analysis_modules": [
-                {
-                    "id": module["id"], "version": module["version"], "source_ref": module["source_ref"],
-                    "declared_parameters": module["parameters"],
-                    "declared_random_seed": module["random_seed"],
-                    "effective_parameters": module["parameters"] if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_parameters else {},
-                    "effective_random_seed": module["random_seed"] if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_random_seed else None,
-                    "parameters_status": "APPLIED" if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_parameters else ("UNUSED" if module["parameters"] else "NOT_DECLARED"),
-                    "random_seed_status": "APPLIED" if ADAPTERS.get(module["id"]) and ADAPTERS[module["id"]].consumes_random_seed else ("UNUSED" if module["random_seed"] is not None else "NOT_DECLARED"),
-                }
-                for module in manifest["analysis_modules"]
-            ],
+            "analysis_modules": configuration,
             "execution_limits": manifest["execution_limits"],
         },
         "module_results": module_observations,
