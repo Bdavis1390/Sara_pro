@@ -25,6 +25,13 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         {"item": f"module:{item['module_id']}", "status": item["status"]}
         for item in modules if item["status"] != "PASS"
     ]
+    selected_ids = set(module_by_id)
+    for planned_module in manifest["analysis_modules"]:
+        if planned_module["id"] not in selected_ids:
+            missing.append({
+                "item": f"module:{planned_module['id']}",
+                "status": "NOT_SELECTED",
+            })
     for check in run_result.get("expected_output_results", []):
         if check.get("status") not in {"EXACT_MATCH", "WITHIN_DECLARED_TOLERANCE"}:
             missing.append({
