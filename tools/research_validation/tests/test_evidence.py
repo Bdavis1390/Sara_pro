@@ -64,7 +64,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(config["effective_parameters"], {})
         self.assertEqual(result["evidence_status"], "COMPLETE")
 
-    def test_supported_settings_are_not_applied_without_a_run_receipt(self):
+    def test_supported_settings_are_applied_with_a_verified_run_receipt(self):
         data = example_manifest()
         data["analysis_modules"][0].update({
             "id": "builtin.permutation_test",
@@ -89,19 +89,48 @@ class EvidenceTests(unittest.TestCase):
             manifest.write_text(json.dumps(data), encoding="utf-8")
             evidence = build_evidence_report(run_manifest(manifest))
         config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "APPLIED")
+        self.assertEqual(config["random_seed_status"], "APPLIED")
+        self.assertEqual(
+            config["effective_parameters"],
+            {"alternative": "two-sided", "permutations": 500},
+        )
+        self.assertEqual(config["effective_random_seed"], 11)
+        self.assertEqual(evidence["evidence_status"], "COMPLETE")
+
+    def test_missing_receipt_keeps_supported_settings_unknown(self):
+        data = example_manifest()
+        data["analysis_modules"][0].update({
+            "id": "builtin.permutation_test",
+            "version": "1.0.0",
+            "source_ref": "1.0.0",
+            "parameters": {"comparison_id": "comparison-1", "alternative": "two-sided", "permutations": 500},
+            "random_seed": 11,
+        })
+        data["statistical_plan"] = {
+            "comparisons_planned": 1, "tests": ["comparison-1"], "numeric_tolerances": {},
+        }
+        data["expected_outputs"][0]["module_id"] = "builtin.permutation_test"
+        data["expected_outputs"][0]["expected"] = {"comparison_id": "comparison-1"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = write_manifest(root, data)
+            import hashlib
+            import json
+            input_path = root / "synthetic_values.json"
+            input_path.write_text(json.dumps({"group_a": [1, 2, 3], "group_b": [4, 5, 6]}), encoding="utf-8")
+            data["datasets"][0]["files"][0]["sha256"] = hashlib.sha256(input_path.read_bytes()).hexdigest()
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            result = run_manifest(manifest)
+        result["modules"][0]["receipt"] = None
+        result["modules"][0]["receipt_status"] = "MISSING_RECEIPT"
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
         self.assertEqual(config["parameters_status"], "UNKNOWN")
         self.assertEqual(config["random_seed_status"], "UNKNOWN")
         self.assertEqual(config["effective_parameters"], {})
         self.assertIsNone(config["effective_random_seed"])
         self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
-        self.assertIn(
-            {"item": "module:builtin.permutation_test:parameters", "status": "UNKNOWN"},
-            evidence["missing_evidence"],
-        )
-        self.assertIn(
-            {"item": "module:builtin.permutation_test:random_seed", "status": "UNKNOWN"},
-            evidence["missing_evidence"],
-        )
 
     def test_dry_run_settings_are_not_reported_as_applied(self):
         data = example_manifest()

@@ -134,12 +134,33 @@ def _permutation(payloads: list[Any], parameters: dict[str, Any], seed: int | No
         or seed is None
     ):
         raise AdapterInputError("builtin.permutation_test has an invalid input contract")
-    return {
+    result = {
         "comparison_id": parameters["comparison_id"],
         **permutation_test_mean_difference(
             payload["group_a"], payload["group_b"], parameters["permutations"], seed,
             parameters["alternative"],
         ),
+    }
+    return {
+        "result": result,
+        "observations": {
+            "comparison_id": {
+                "status": "DESCRIPTIVE",
+                "effective_value": parameters["comparison_id"],
+            },
+            "permutations": {
+                "status": "APPLIED",
+                "effective_value": parameters["permutations"],
+            },
+            "alternative": {
+                "status": "APPLIED",
+                "effective_value": parameters["alternative"],
+            },
+            "seed": {
+                "status": "APPLIED",
+                "effective_value": seed,
+            },
+        },
     }
 
 

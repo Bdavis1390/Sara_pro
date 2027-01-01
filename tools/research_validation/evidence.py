@@ -18,6 +18,9 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
             "status": item["status"],
             "result": item.get("result"),
             "error": item.get("error"),
+            "run_id": item.get("run_id"),
+            "attempt_id": item.get("attempt_id"),
+            "receipt_status": item.get("receipt_status"),
         }
         for item in modules
     ]
@@ -25,6 +28,13 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         {"item": f"module:{item['module_id']}", "status": item["status"]}
         for item in modules if item["status"] != "PASS"
     ]
+    for item in modules:
+        receipt_status = item.get("receipt_status")
+        if receipt_status not in {None, "VERIFIED_CONSUMPTION"}:
+            missing.append({
+                "item": f"module:{item['module_id']}:receipt",
+                "status": receipt_status,
+            })
     selected_ids = set(module_by_id)
     for planned_module in manifest["analysis_modules"]:
         if planned_module["id"] not in selected_ids:
@@ -93,10 +103,27 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         spec = ADAPTERS.get(module["id"])
         execution = module_by_id.get(module["id"], {})
         succeeded = execution.get("status") == "PASS" and execution.get("result") is not None
+        receipt = execution.get("receipt")
+        observations = receipt.get("setting_observations", {}) if isinstance(receipt, dict) else {}
         if not module["parameters"]:
             parameters_status = "NOT_DECLARED"
         elif not succeeded:
             parameters_status = "NOT_EXECUTED"
+        elif isinstance(receipt, dict):
+            parameter_observations = [
+                observations[name]
+                for name in module["parameters"]
+                if name in observations
+            ]
+            if any(obs.get("status") == "UNKNOWN" for obs in parameter_observations):
+                parameters_status = "UNKNOWN"
+            elif parameter_observations and all(
+                obs.get("status") in {"APPLIED", "DESCRIPTIVE", "UNUSED"}
+                for obs in parameter_observations
+            ):
+                parameters_status = "APPLIED"
+            else:
+                parameters_status = "UNKNOWN"
         elif spec is not None and spec.consumes_parameters:
             # Capability metadata is not evidence of per-run consumption.
             parameters_status = "UNKNOWN"
@@ -107,6 +134,8 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
             seed_status = "NOT_DECLARED"
         elif not succeeded:
             seed_status = "NOT_EXECUTED"
+        elif isinstance(receipt, dict) and "seed" in observations:
+            seed_status = observations["seed"].get("status", "UNKNOWN")
         elif spec is not None and spec.consumes_random_seed:
             # Forwarding a seed does not prove that the adapter used randomness.
             seed_status = "UNKNOWN"
@@ -124,19 +153,34 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
                 "status": "UNKNOWN",
             })
 
+        effective_parameters = {
+            name: observations[name]["effective_value"]
+            for name in module["parameters"]
+            if name in observations
+            and observations[name].get("status") == "APPLIED"
+        }
+        effective_seed = (
+            observations["seed"].get("effective_value")
+            if "seed" in observations
+            and observations["seed"].get("status") == "APPLIED"
+            else None
+        )
+
         configuration.append({
             "id": module["id"],
             "version": module["version"],
             "source_ref": module["source_ref"],
             "declared_parameters": module["parameters"],
             "declared_random_seed": module["random_seed"],
-            "effective_parameters": {},
-            "effective_random_seed": None,
+            "effective_parameters": effective_parameters,
+            "effective_random_seed": effective_seed,
             "parameters_status": parameters_status,
             "random_seed_status": seed_status,
         })
 
     return {
+        "run_id": run_result.get("run_id"),
+        "assessment": run_result["assessment"],
         "experiment_id": manifest["experiment_id"],
         "input_references": run_result["input_digests"],
         "execution_configuration": {
