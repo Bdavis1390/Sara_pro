@@ -14,7 +14,7 @@ No `AGENTS.md` exists; CONTRIBUTING and the claims/evidence and evidence-custody
 policies were reviewed. No equivalent open pipeline issue or PR was found by
 title search.
 
-PRs #567–#570 are separate unmerged draft branches. This implementation pins
+PR #567 is merged in the verified main snapshot; #568–#570 remain open. This implementation pins
 their exact source commits and defines fixed adapters, but intentionally does
 not vendor their implementations or claim integration while they are absent
 from `main`. Until each source PR is merged or its exact module snapshot is
@@ -24,10 +24,10 @@ the manifest, integrity, runner, and output contracts end to end. A second built
 
 | Pinned adapter | Required PR | Source commit | Current-main status |
 |---|---:|---|---|
-| `symbolic_graph` | #567 | `51b523dffad39df8c55a7d81a5abae50f939c20a` | unavailable |
-| `hypothesis_preregistry` | #568 | `d1c58a52e52a417eb3e6144768c703b825320b14` | unavailable |
-| `semantic_role_alignment` | #569 | `c120d6e34251486a2113db275896159c57ac12dc` | unavailable |
-| `decipherment_harness` | #570 | `df87041024fe8217c494d69b79cfb018bd7b603e` | unavailable |
+| `symbolic_graph` | #567 | `51b523dffad39df8c55a7d81a5abae50f939c20a` | merged; exact blobs verified |
+| `hypothesis_preregistry` | #568 | `5a497e14f94614fddc450792307ffa3ae7a4a257` | open; exact snapshot pending integration |
+| `semantic_role_alignment` | #569 | `8be3025ae101807d4b20d75dcfe985e99db4badb` | open; exact snapshot pending integration |
+| `decipherment_harness` | #570 | `4ee473d5bbdd36c0a65dd4f2d45d99255ebe76ec` | open; exact snapshot pending integration |
 
 The adapter registry is static; manifests cannot name Python modules, shell
 commands, entry points, or arbitrary plugins. A pinned dependency missing from

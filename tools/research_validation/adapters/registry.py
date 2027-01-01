@@ -25,15 +25,15 @@ class AdapterSpec:
 
 
 GRAPH_COMMIT = "51b523dffad39df8c55a7d81a5abae50f939c20a"
-REGISTRY_COMMIT = "d1c58a52e52a417eb3e6144768c703b825320b14"
-ALIGNMENT_COMMIT = "c120d6e34251486a2113db275896159c57ac12dc"
-DIAGNOSTICS_COMMIT = "df87041024fe8217c494d69b79cfb018bd7b603e"
+REGISTRY_COMMIT = "5a497e14f94614fddc450792307ffa3ae7a4a257"
+ALIGNMENT_COMMIT = "8be3025ae101807d4b20d75dcfe985e99db4badb"
+DIAGNOSTICS_COMMIT = "4ee473d5bbdd36c0a65dd4f2d45d99255ebe76ec"
 
 
 # Compare local adapter inputs with the public snapshots listed above.
 PINNED_FILES = {
     "decipherment_harness": {
-        "harness.py": "a374afcf9bf33964ead401cbb1425362e62ed2b06b61b1a6ec042ab7efa5f167"
+        "harness.py": "50fc9f8f93a31c198e9b1f1e396d95e7ca7d1b5b1f769b6be63f4ca5f35462da"
     },
     "hypothesis_preregistry": {
         "registry.py": "58154d7dc60f3903b64fe58d3091accba943be6163107d67d78e0efa76560730",
@@ -41,7 +41,7 @@ PINNED_FILES = {
     },
     "semantic_role_alignment": {
         "alignment.py": "94038c8eb535fabc7fa8720be559cb04fdb3443e3f0c9e32ef4d8a1280226487",
-        "alignment.schema.json": "88f2c6ee39ad3b49d436365e9f9fe07e1031bcc897cee64739fc9cbf8056b3a3"
+        "alignment.schema.json": "6d76df2837b0f604edded31c991fdedb7c0e9bff7f934ab915d324cb329999c7"
     },
     "symbolic_graph": {
         "graph.schema.json": "e065b0386f0f361ea6a9a55fc1f78293cca7c98f742f83e04c370202da3d322d",
