@@ -137,6 +137,24 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn({"item": "expected_output:descriptive-summary", "status": "MISSING_RESULT"},
                       evidence["missing_evidence"])
 
+    def test_unselected_planned_module_prevents_complete_evidence(self):
+        data = example_manifest()
+        second = dict(data["analysis_modules"][0])
+        second.update(id="builtin.descriptive.second", alternative_id=None)
+        data["analysis_modules"].append(second)
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(
+                write_manifest(Path(temp), data),
+                selected_modules=["builtin.descriptive"],
+            )
+        evidence = build_evidence_report(result)
+        self.assertEqual(result["overall_status"], "INCOMPLETE")
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn(
+            {"item": "module:builtin.descriptive.second", "status": "NOT_SELECTED"},
+            evidence["missing_evidence"],
+        )
+
     def test_explicit_contradictory_evidence_is_not_discarded(self):
         result = run_manifest(EXAMPLE)
         result["modules"][0]["result"]["contradictory_evidence"] = [{"observation": "synthetic negative control"}]
