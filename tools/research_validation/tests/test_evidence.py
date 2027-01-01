@@ -55,6 +55,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn({"item": "dataset_provenance:synthetic-values", "status": "FAILED"},
                       evidence["missing_evidence"])
 
+    def test_declared_but_unconsumed_seed_is_not_reported_as_effective(self):
+        result = build_evidence_report(run_manifest(EXAMPLE))
+        config = result["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["declared_random_seed"], 7)
+        self.assertIsNone(config["effective_random_seed"])
+        self.assertEqual(config["random_seed_status"], "UNUSED")
+        self.assertEqual(config["effective_parameters"], {})
+
     def test_explicit_contradictory_evidence_is_not_discarded(self):
         result = run_manifest(EXAMPLE)
         result["modules"][0]["result"]["contradictory_evidence"] = [{"observation": "synthetic negative control"}]
