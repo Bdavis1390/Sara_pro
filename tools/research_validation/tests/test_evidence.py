@@ -63,6 +63,80 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(config["random_seed_status"], "UNUSED")
         self.assertEqual(config["effective_parameters"], {})
 
+    def test_supported_settings_are_not_applied_without_a_run_receipt(self):
+        data = example_manifest()
+        data["analysis_modules"][0].update({
+            "id": "builtin.permutation_test",
+            "version": "1.0.0",
+            "source_ref": "1.0.0",
+            "parameters": {"comparison_id": "comparison-1", "alternative": "two-sided", "permutations": 500},
+            "random_seed": 11,
+        })
+        data["statistical_plan"] = {
+            "comparisons_planned": 1, "tests": ["comparison-1"], "numeric_tolerances": {},
+        }
+        data["expected_outputs"][0]["module_id"] = "builtin.permutation_test"
+        data["expected_outputs"][0]["expected"] = {"comparison_id": "comparison-1"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = write_manifest(root, data)
+            import hashlib
+            import json
+            input_path = root / "synthetic_values.json"
+            input_path.write_text(json.dumps({"group_a": [1, 2, 3], "group_b": [4, 5, 6]}), encoding="utf-8")
+            data["datasets"][0]["files"][0]["sha256"] = hashlib.sha256(input_path.read_bytes()).hexdigest()
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            evidence = build_evidence_report(run_manifest(manifest))
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
+        self.assertEqual(config["random_seed_status"], "UNKNOWN")
+        self.assertEqual(config["effective_parameters"], {})
+        self.assertIsNone(config["effective_random_seed"])
+
+    def test_dry_run_settings_are_not_reported_as_applied(self):
+        data = example_manifest()
+        data["analysis_modules"][0].update({
+            "id": "builtin.permutation_test",
+            "version": "1.0.0",
+            "source_ref": "1.0.0",
+            "parameters": {"comparison_id": "comparison-1", "alternative": "two-sided", "permutations": 500},
+            "random_seed": 11,
+        })
+        data["statistical_plan"] = {
+            "comparisons_planned": 1, "tests": ["comparison-1"], "numeric_tolerances": {},
+        }
+        data["expected_outputs"][0]["module_id"] = "builtin.permutation_test"
+        data["expected_outputs"][0]["expected"] = {"comparison_id": "comparison-1"}
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = write_manifest(Path(temp), data)
+            evidence = build_evidence_report(run_manifest(manifest, dry_run=True))
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "NOT_EXECUTED")
+        self.assertEqual(config["random_seed_status"], "NOT_EXECUTED")
+        self.assertEqual(config["effective_parameters"], {})
+        self.assertIsNone(config["effective_random_seed"])
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+
+    def test_expected_output_discrepancy_prevents_complete_evidence(self):
+        data = example_manifest()
+        data["expected_outputs"][0]["expected"]["mean"] = 4
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(write_manifest(Path(temp), data))
+        evidence = build_evidence_report(result)
+        self.assertEqual(result["overall_status"], "FAILED")
+        self.assertEqual(evidence["expected_output_results"][0]["status"], "DISCREPANCY")
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn({"item": "expected_output:expected-mean", "status": "DISCREPANCY"},
+                      evidence["missing_evidence"])
+
+    def test_missing_expected_output_result_prevents_complete_evidence(self):
+        result = run_manifest(EXAMPLE)
+        result["expected_output_results"][0]["status"] = "MISSING_RESULT"
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn({"item": "expected_output:expected-mean", "status": "MISSING_RESULT"},
+                      evidence["missing_evidence"])
+
     def test_explicit_contradictory_evidence_is_not_discarded(self):
         result = run_manifest(EXAMPLE)
         result["modules"][0]["result"]["contradictory_evidence"] = [{"observation": "synthetic negative control"}]
