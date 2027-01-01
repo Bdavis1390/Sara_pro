@@ -34,6 +34,15 @@ commands, entry points, or arbitrary plugins. A pinned dependency missing from
 the current checkout or with a different commit reference is reported, never
 simulated.
 
+Each adapter module must reference exactly one dataset. The JSON Schema and
+Python validator enforce this before dispatch. Adapter capability metadata
+distinguishes declared parameters and seeds from effective values: settings
+not consumed by an adapter are recorded as unused rather than represented as
+applied. A JSON `null` adapter result is a failed result, not a successful
+empty value. Evidence reports distinguish execution status from evidence
+completeness; unknown or failed provenance remains visible and does not raise
+the claim ceiling above `HYPOTHESIS`.
+
 ## Run
 
 The built-in examples run offline with Python 3.12+ and the standard library. The optional graph adapter also uses jsonschema.
