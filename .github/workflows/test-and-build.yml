@@ -27,6 +27,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run Research Validation Pipeline unit and benchmark gates
+        run: |
+          python -m unittest discover -s tools/research_validation/tests -v
+          python -m tools.research_validation.benchmark
+
       - name: Compile semantic-health reference
         run: python -m compileall -q tools/oss_health
 
