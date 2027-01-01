@@ -39,7 +39,7 @@ class ReceiptTests(unittest.TestCase):
     def test_valid_matching_receipt_is_accepted(self):
         receipt = create_receipt(self.pending, self.worker)
         status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
-        self.assertEqual(status, "VERIFIED_CONSUMPTION")
+        self.assertEqual(status, "VERIFIED_RECEIPT")
         self.assertEqual(accepted, receipt)
         self.assertIsNone(error)
 
@@ -87,8 +87,20 @@ class ReceiptTests(unittest.TestCase):
         pending_b["attempt_id"] = "attempt-b"
         receipt_b = create_receipt(pending_b, self.worker)
         status, accepted, error = validate_receipts([receipt_b], pending_b, "PASS")
-        self.assertEqual(status, "VERIFIED_CONSUMPTION")
+        self.assertEqual(status, "VERIFIED_RECEIPT")
         self.assertEqual(accepted["attempt_id"], "attempt-b")
+        self.assertIsNone(error)
+
+    def test_all_applied_observations_earn_consumption_status(self):
+        worker = copy.deepcopy(self.worker)
+        worker["observations"]["comparison_id"] = {
+            "status": "APPLIED",
+            "effective_value": "comparison-1",
+        }
+        receipt = create_receipt(self.pending, worker)
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "VERIFIED_CONSUMPTION")
+        self.assertEqual(accepted, receipt)
         self.assertIsNone(error)
 
     def test_worker_failure_and_timeout_cannot_earn_applied(self):
@@ -99,7 +111,7 @@ class ReceiptTests(unittest.TestCase):
                 {"status": outcome, "observations": observations},
             )
             status, accepted, error = validate_receipts([pending_receipt], self.pending, outcome)
-            self.assertEqual(status, "VERIFIED_CONSUMPTION")
+            self.assertEqual(status, "VERIFIED_RECEIPT")
             self.assertEqual(accepted["worker_outcome"], outcome)
             for observation in accepted["setting_observations"].values():
                 self.assertEqual(observation["status"], "NOT_EXECUTED")
@@ -148,6 +160,17 @@ class ReceiptTests(unittest.TestCase):
         self.assertIsNone(accepted)
         self.assertIn("declared setting", error)
 
+    def test_worker_unused_claim_without_discard_evidence_is_rejected(self):
+        receipt = create_receipt(self.pending, self.worker)
+        receipt["setting_observations"]["permutations"] = {
+            "status": "UNUSED",
+            "effective_value": None,
+        }
+        status, accepted, error = validate_receipts([receipt], self.pending, "PASS")
+        self.assertEqual(status, "MALFORMED_RECEIPT")
+        self.assertIsNone(accepted)
+        self.assertIn("explicit discard evidence", error)
+
     def test_applied_requires_exact_consistent_effective_value(self):
         for name, bad_value in (("permutations", 499), ("alternative", "bad"), ("seed", 12)):
             with self.subTest(name=name):
@@ -177,7 +200,7 @@ class ReceiptTests(unittest.TestCase):
                 "observations": self.worker["observations"],
             })
             status, accepted, error = validate_receipts([receipt], self.pending, outcome)
-            self.assertEqual(status, "VERIFIED_CONSUMPTION")
+            self.assertEqual(status, "VERIFIED_RECEIPT")
             self.assertTrue(all(
                 observation["status"] == "NOT_EXECUTED"
                 for observation in accepted["setting_observations"].values()

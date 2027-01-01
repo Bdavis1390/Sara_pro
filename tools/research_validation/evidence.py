@@ -30,7 +30,7 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
     ]
     for item in modules:
         receipt_status = item.get("receipt_status")
-        if receipt_status not in {None, "VERIFIED_CONSUMPTION"}:
+        if receipt_status not in {None, "VERIFIED_RECEIPT", "VERIFIED_CONSUMPTION"}:
             missing.append({
                 "item": f"module:{item['module_id']}:receipt",
                 "status": receipt_status,
@@ -105,7 +105,10 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
         succeeded = execution.get("status") == "PASS" and execution.get("result") is not None
         receipt = execution.get("receipt")
         observations = receipt.get("setting_observations", {}) if isinstance(receipt, dict) else {}
-        verified_receipt = execution.get("receipt_status") == "VERIFIED_CONSUMPTION"
+        verified_receipt = execution.get("receipt_status") in {
+            "VERIFIED_RECEIPT",
+            "VERIFIED_CONSUMPTION",
+        }
         if not module["parameters"]:
             parameters_status = "NOT_DECLARED"
         elif not succeeded:
@@ -122,12 +125,8 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
                 parameters_status = "UNKNOWN"
             elif len(parameter_observations) != len(module["parameters"]):
                 parameters_status = "UNKNOWN"
-            elif all(obs.get("status") in {"APPLIED", "DESCRIPTIVE"} for obs in parameter_observations):
+            elif all(obs.get("status") == "APPLIED" for obs in parameter_observations):
                 parameters_status = "APPLIED"
-            elif all(obs.get("status") == "UNUSED" for obs in parameter_observations):
-                parameters_status = "UNUSED"
-            elif any(obs.get("status") == "UNUSED" for obs in parameter_observations):
-                parameters_status = "UNKNOWN"
             else:
                 parameters_status = "UNKNOWN"
         else:
@@ -139,6 +138,10 @@ def build_evidence_report(run_result: dict[str, Any]) -> dict[str, Any]:
             seed_status = "NOT_EXECUTED"
         elif verified_receipt and isinstance(receipt, dict) and "seed" in observations:
             seed_status = observations["seed"].get("status", "UNKNOWN")
+            if seed_status not in {"APPLIED", "UNUSED", "UNKNOWN", "NOT_EXECUTED", "NOT_DECLARED"}:
+                seed_status = "UNKNOWN"
+            if seed_status == "UNUSED":
+                seed_status = "UNKNOWN"
         else:
             seed_status = "UNKNOWN"
 

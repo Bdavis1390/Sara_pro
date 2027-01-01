@@ -137,7 +137,7 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             result = run_manifest(write_manifest(Path(temp), data))
         self.assertEqual(result["modules"][0]["status"], "INTERRUPTED")
-        self.assertEqual(result["modules"][0]["receipt_status"], "VERIFIED_CONSUMPTION")
+        self.assertEqual(result["modules"][0]["receipt_status"], "VERIFIED_RECEIPT")
         for observation in result["modules"][0]["receipt"]["setting_observations"].values():
             self.assertEqual(observation["status"], "NOT_EXECUTED")
 
@@ -147,7 +147,7 @@ class RunnerTests(unittest.TestCase):
             result = run_manifest(write_manifest(Path(temp), data))
         self.assertEqual(result["modules"][0]["status"], "FAIL")
         self.assertIn("byte limit", result["modules"][0]["error"])
-        self.assertEqual(result["modules"][0]["receipt_status"], "VERIFIED_CONSUMPTION")
+        self.assertEqual(result["modules"][0]["receipt_status"], "VERIFIED_RECEIPT")
         for observation in result["modules"][0]["receipt"]["setting_observations"].values():
             self.assertEqual(observation["status"], "NOT_EXECUTED")
 

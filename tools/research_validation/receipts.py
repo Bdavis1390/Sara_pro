@@ -114,9 +114,10 @@ def validate_receipts(
             "UNKNOWN",
             "NOT_DECLARED",
             "NOT_EXECUTED",
-            "UNUSED",
             "DESCRIPTIVE",
         }:
+            if status == "UNUSED":
+                return "MALFORMED_RECEIPT", None, "UNUSED requires explicit discard evidence, not a worker status claim"
             return "MALFORMED_RECEIPT", None, "unsupported setting observation status"
         if "effective_value" not in observation:
             return "MALFORMED_RECEIPT", None, "setting observation lacks effective_value"
@@ -145,4 +146,7 @@ def validate_receipts(
         for observation in observations.values():
             if observation["status"] != "NOT_EXECUTED" or observation["effective_value"] is not None:
                 return "MALFORMED_RECEIPT", None, "non-PASS worker outcome contains executed setting observations"
-    return "VERIFIED_CONSUMPTION", receipt, None
+        return "VERIFIED_RECEIPT", receipt, None
+    if all(observation["status"] == "APPLIED" for observation in observations.values()):
+        return "VERIFIED_CONSUMPTION", receipt, None
+    return "VERIFIED_RECEIPT", receipt, None

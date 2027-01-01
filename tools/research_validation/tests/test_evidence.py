@@ -114,14 +114,48 @@ class EvidenceTests(unittest.TestCase):
             manifest.write_text(json.dumps(data), encoding="utf-8")
             evidence = build_evidence_report(run_manifest(manifest))
         config = evidence["execution_configuration"]["analysis_modules"][0]
-        self.assertEqual(config["parameters_status"], "APPLIED")
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
         self.assertEqual(config["random_seed_status"], "APPLIED")
         self.assertEqual(
             config["effective_parameters"],
             {"alternative": "two-sided", "permutations": 500},
         )
         self.assertEqual(config["effective_random_seed"], 11)
-        self.assertEqual(evidence["evidence_status"], "COMPLETE")
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+
+    def test_all_applied_declared_parameters_aggregate_applied(self):
+        result = self.permutation_run()
+        observations = result["modules"][0]["receipt"]["setting_observations"]
+        observations["comparison_id"] = {
+            "status": "APPLIED",
+            "effective_value": "comparison-1",
+        }
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "APPLIED")
+
+    def test_mixed_applied_and_descriptive_parameters_do_not_aggregate_applied(self):
+        result = self.permutation_run()
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        observations = result["modules"][0]["receipt"]["setting_observations"]
+        self.assertEqual(observations["comparison_id"]["status"], "DESCRIPTIVE")
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
+        self.assertEqual(
+            config["effective_parameters"],
+            {"alternative": "two-sided", "permutations": 500},
+        )
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+
+    def test_persisted_unsupported_unused_claim_is_unknown(self):
+        result = self.permutation_run()
+        observations = result["modules"][0]["receipt"]["setting_observations"]
+        observations["permutations"] = {"status": "UNUSED", "effective_value": None}
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "UNKNOWN")
+        self.assertNotIn("permutations", config["effective_parameters"])
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
 
     def test_required_unknown_observation_keeps_evidence_incomplete(self):
         result = self.permutation_run()
