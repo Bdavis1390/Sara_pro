@@ -203,6 +203,8 @@ def validate_manifest(data: Any) -> dict[str, Any]:
         refs = module["input_dataset_ids"]
         if not isinstance(refs, list):
             raise ManifestError(f"analysis_modules[{index}].input_dataset_ids must be an array")
+        if len(refs) != 1:
+            raise ManifestError(f"analysis_modules[{index}].input_dataset_ids must contain exactly one dataset")
         for ref in refs:
             _identifier(ref, f"analysis_modules[{index}].input_dataset_ids item")
         if len(set(refs)) != len(refs):
