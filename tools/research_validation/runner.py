@@ -225,7 +225,8 @@ def run_manifest(manifest_path: Path, selected_modules: list[str] | None = None,
             payloads.append(payload)
         if contract_error:
             results.append({"module_id": module["id"], "version": module["version"],
-                            "source_ref": module["source_ref"], "status": "FAIL",
+                            "source_ref": module["source_ref"], "status": "NOT_DISPATCHED",
+                            "attempt_state": "NOT_STARTED",
                             "alternative_status": alternative_status, "error": contract_error})
             timings.append({"module_id": module["id"], "elapsed_seconds": 0.0})
         else:
