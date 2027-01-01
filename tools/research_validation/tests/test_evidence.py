@@ -31,6 +31,30 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(evidence["execution_status"], "INCOMPLETE")
         self.assertEqual(evidence["reproduction_status"], "NOT_ASSESSED")
 
+    def test_unknown_provenance_does_not_hide_successful_execution(self):
+        data = example_manifest()
+        data["datasets"][0]["provenance"] = {"status": "UNKNOWN", "reference": None}
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(write_manifest(Path(temp), data))
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["execution_status"], "COMPLETE")
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn({"item": "dataset_provenance:synthetic-values", "status": "UNKNOWN"},
+                      evidence["missing_evidence"])
+        self.assertEqual(evidence["claim"]["current_claim_state"], "HYPOTHESIS")
+        self.assertFalse(evidence["claim"]["claim_promotion_allowed"])
+
+    def test_failed_provenance_is_separately_visible(self):
+        data = example_manifest()
+        data["datasets"][0]["provenance"] = {"status": "FAILED", "reference": None}
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(write_manifest(Path(temp), data))
+        evidence = build_evidence_report(result)
+        self.assertEqual(evidence["execution_status"], "COMPLETE")
+        self.assertEqual(evidence["evidence_status"], "INCOMPLETE")
+        self.assertIn({"item": "dataset_provenance:synthetic-values", "status": "FAILED"},
+                      evidence["missing_evidence"])
+
     def test_explicit_contradictory_evidence_is_not_discarded(self):
         result = run_manifest(EXAMPLE)
         result["modules"][0]["result"]["contradictory_evidence"] = [{"observation": "synthetic negative control"}]
