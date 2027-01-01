@@ -31,6 +31,11 @@ class EvidenceIntegrityTests(unittest.TestCase):
         del report["modules"][0]["result"]
         self.assertEqual(compare_reports(report, report)["outcome"], "INSUFFICIENT_EVIDENCE")
 
+    def test_json_null_result_on_both_sides_is_not_complete_evidence(self):
+        report = copy.deepcopy(self.reference)
+        report["modules"][0]["result"] = None
+        self.assertEqual(compare_reports(report, copy.deepcopy(report))["outcome"], "INSUFFICIENT_EVIDENCE")
+
     def test_missing_output_contract(self):
         data = example_manifest()
         data["expected_outputs"][0]["expected"] = {}
