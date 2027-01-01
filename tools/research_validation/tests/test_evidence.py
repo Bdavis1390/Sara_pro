@@ -89,6 +89,23 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(config["effective_parameters"], {})
         self.assertEqual(result["evidence_status"], "INCOMPLETE")
 
+    def test_no_declared_settings_keep_not_declared_without_consumption_credit(self):
+        data = example_manifest()
+        data["analysis_modules"][0]["random_seed"] = None
+        with tempfile.TemporaryDirectory() as temp:
+            result = run_manifest(write_manifest(Path(temp), data))
+        module_result = result["modules"][0]
+        self.assertEqual(module_result["status"], "PASS")
+        self.assertEqual(module_result["receipt"]["setting_observations"], {})
+        self.assertEqual(module_result["receipt_status"], "VERIFIED_RECEIPT")
+
+        evidence = build_evidence_report(result)
+        config = evidence["execution_configuration"]["analysis_modules"][0]
+        self.assertEqual(config["parameters_status"], "NOT_DECLARED")
+        self.assertEqual(config["random_seed_status"], "NOT_DECLARED")
+        self.assertEqual(config["effective_parameters"], {})
+        self.assertIsNone(config["effective_random_seed"])
+
     def test_supported_settings_are_applied_with_a_verified_run_receipt(self):
         data = example_manifest()
         data["analysis_modules"][0].update({

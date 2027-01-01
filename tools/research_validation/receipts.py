@@ -147,6 +147,6 @@ def validate_receipts(
             if observation["status"] != "NOT_EXECUTED" or observation["effective_value"] is not None:
                 return "MALFORMED_RECEIPT", None, "non-PASS worker outcome contains executed setting observations"
         return "VERIFIED_RECEIPT", receipt, None
-    if all(observation["status"] == "APPLIED" for observation in observations.values()):
+    if observations and all(observation["status"] == "APPLIED" for observation in observations.values()):
         return "VERIFIED_CONSUMPTION", receipt, None
     return "VERIFIED_RECEIPT", receipt, None

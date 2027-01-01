@@ -103,6 +103,16 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(accepted, receipt)
         self.assertIsNone(error)
 
+    def test_empty_declared_settings_do_not_earn_consumption_status(self):
+        pending = copy.deepcopy(self.pending)
+        pending["module"]["parameters"] = {}
+        pending["module"]["random_seed"] = None
+        receipt = create_receipt(pending, {"status": "PASS", "observations": {}})
+        status, accepted, error = validate_receipts([receipt], pending, "PASS")
+        self.assertEqual(status, "VERIFIED_RECEIPT")
+        self.assertEqual(accepted["setting_observations"], {})
+        self.assertIsNone(error)
+
     def test_worker_failure_and_timeout_cannot_earn_applied(self):
         for outcome in ("FAIL", "INTERRUPTED"):
             observations = not_executed_observations(self.module)
